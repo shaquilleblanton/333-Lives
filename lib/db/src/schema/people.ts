@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, timestamp, date, boolean, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, timestamp, date, boolean, jsonb, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
@@ -48,7 +48,7 @@ export const peopleTable = pgTable("people", {
   isCircle: boolean("is_circle").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
-});
+}, t => [index("people_user_idx").on(t.userId)]);
 
 export const insertPersonSchema = createInsertSchema(peopleTable).omit({ id: true, createdAt: true, updatedAt: true });
 export const updatePersonSchema = insertPersonSchema.pick({ name: true, relationship: true, bio: true, photoUrl: true, birthday: true, lostDate: true, note: true, anniversary: true, anniversaryLabel: true, reconnectDays: true, customReminders: true }).partial();

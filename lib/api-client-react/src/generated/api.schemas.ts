@@ -649,6 +649,7 @@ export const GoalCategory = {
 } as const;
 
 export interface Goal {
+  completedAt?: string | null;
   id: number;
   userId: number;
   title: string;
@@ -1038,6 +1039,12 @@ export interface PeopleReminders {
   overdueConnections: OverdueConnection[];
 }
 
+export type CommunityEventRsvpCounts = {
+  confirmed?: number;
+  maybe?: number;
+  declined?: number;
+};
+
 export type CommunityEventCategory = typeof CommunityEventCategory[keyof typeof CommunityEventCategory];
 
 
@@ -1073,6 +1080,9 @@ export const CommunityEventStatus = {
 } as const;
 
 export interface CommunityEvent {
+  ownResponse?: string | null;
+  myResponse?: string | null;
+  rsvpCounts?: CommunityEventRsvpCounts;
   id: number;
   userId: number;
   title: string;
@@ -1193,6 +1203,7 @@ export const RespondToCommunityEventBodyStatus = {
   confirmed: 'confirmed',
   declined: 'declined',
   pending: 'pending',
+  maybe: 'maybe',
 } as const;
 
 export interface RespondToCommunityEventBody {
@@ -2109,6 +2120,7 @@ export type AnnualReviewPeople = {
 export type AnnualReviewGrowthMoodBreakdown = {[key: string]: number};
 
 export type AnnualReviewGrowth = {
+  wordCount?: number;
   journalEntries: number;
   moodBreakdown: AnnualReviewGrowthMoodBreakdown;
 };
@@ -2296,4 +2308,24 @@ export type GetWorkoutsParams = {
 start?: string;
 end?: string;
 };
+
+export type GetPulseBlocks200Item = {
+  userId: number;
+  createdAt: string;
+};
+
+export type ReportPulsePostBody = {
+  /**
+     * @minLength 1
+     * @maxLength 2000
+     */
+  reason: string;
+};
+
+export type ReportPulsePost201 = {
+  id: number;
+  success: boolean;
+};
+
+export type GetPulseReports200Item = { [key: string]: unknown };
 

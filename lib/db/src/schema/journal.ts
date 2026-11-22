@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, timestamp, date } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, timestamp, date, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
@@ -14,7 +14,7 @@ export const journalEntriesTable = pgTable("journal_entries", {
   promptText: text("prompt_text"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
-});
+}, t => [index("journal_user_date_idx").on(t.userId, t.date)]);
 
 export const insertJournalEntrySchema = createInsertSchema(journalEntriesTable).omit({ id: true, createdAt: true, updatedAt: true });
 export const updateJournalEntrySchema = insertJournalEntrySchema.pick({ date: true, content: true, mood: true, affirmation: true, promptId: true, promptText: true }).partial();

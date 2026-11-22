@@ -5,8 +5,9 @@ import { db } from "@workspace/db";
 import { peopleTable, insertPersonSchema, updatePersonSchema, relationshipMomentsTable } from "@workspace/db/schema";
 import { eq, and, max, inArray } from "drizzle-orm";
 import { getTodayDate } from "../lib/date";
+import { daysUntilAnnual } from "../lib/annual-reminders";
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -16,18 +17,6 @@ const router = Router();
  *   - "MM-DD" short form (custom reminders)
  * Returns 0 if today, positive for future occurrences.
  */
-function daysUntilAnnual(dateStr: string, today: Date): number {
-  const parts = dateStr.split("-");
-  // Support both "MM-DD" and "YYYY-MM-DD"
-  const m = parts.length === 2 ? Number(parts[0]) : Number(parts[1]);
-  const d = parts.length === 2 ? Number(parts[1]) : Number(parts[2]);
-  const y = today.getFullYear();
-  const thisYear = new Date(y, m - 1, d);
-  const diff = Math.round((thisYear.getTime() - today.getTime()) / 86_400_000);
-  if (diff >= 0) return diff;
-  const nextYear = new Date(y + 1, m - 1, d);
-  return Math.round((nextYear.getTime() - today.getTime()) / 86_400_000);
-}
 
 // ─── Routes ──────────────────────────────────────────────────────────────────
 
@@ -61,7 +50,7 @@ router.get("/people/reminders", async (req, res) => {
 
   for (const person of allPeople) {
     if (person.birthday) {
-      const daysUntil = daysUntilAnnual(person.birthday, today);
+      const daysUntil = daysUntilAnnual(person.birthday, todayStr);
       if (daysUntil >= 0 && daysUntil <= 7) {
         upcomingEvents.push({
           personId: person.id,
@@ -74,7 +63,7 @@ router.get("/people/reminders", async (req, res) => {
       }
     }
     if (person.anniversary) {
-      const daysUntil = daysUntilAnnual(person.anniversary, today);
+      const daysUntil = daysUntilAnnual(person.anniversary, todayStr);
       if (daysUntil >= 0 && daysUntil <= 7) {
         upcomingEvents.push({
           personId: person.id,
@@ -89,8 +78,8 @@ router.get("/people/reminders", async (req, res) => {
     // Custom reminder dates — stored as [{date: "MM-DD", label: string}]
     if (Array.isArray(person.customReminders)) {
       for (const cr of person.customReminders) {
-        if (!cr.date || !cr.label) continue;
-        const daysUntil = daysUntilAnnual(cr.date, today);
+        if (!cr || typeof cr.date !== "string" || typeof cr.label !== "string" || !cr.label) continue;
+        const daysUntil = daysUntilAnnual(cr.date, todayStr);
         if (daysUntil >= 0 && daysUntil <= 7) {
           upcomingEvents.push({
             personId: person.id,

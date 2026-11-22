@@ -790,6 +790,36 @@ export const DeleteHabitResponse = zod.object({
 
 
 /**
+ * @summary Undo only today's habit check-in
+ */
+export const UndoHabitCheckinParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const undoHabitCheckinResponseCategoryDefault = `health`;
+
+export const UndoHabitCheckinResponse = zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "category": zod.enum(['health', 'mindfulness', 'fitness', 'learning', 'personal', 'work']).default(undoHabitCheckinResponseCategoryDefault),
+  "description": zod.string().nullish(),
+  "icon": zod.string().nullish(),
+  "targetDays": zod.number(),
+  "currentStreak": zod.number(),
+  "longestStreak": zod.number(),
+  "completionRate": zod.number(),
+  "checkedInToday": zod.boolean(),
+  "todayStatus": zod.enum(['great', 'okay', 'struggling']).nullish(),
+  "recentCheckins": zod.array(zod.object({
+  "date": zod.coerce.date(),
+  "done": zod.boolean(),
+  "status": zod.enum(['great', 'okay', 'struggling']).nullable()
+})).describe('Exactly 7 entries for the past 7 days (oldest first), each with date, done, and mood status.'),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
  * @summary Check in a habit for today
  */
 export const CheckInHabitParams = zod.object({
@@ -990,6 +1020,7 @@ export const GetGoalsQueryParams = zod.object({
 })
 
 export const GetGoalsResponseItem = zod.object({
+  "completedAt": zod.coerce.date().nullish(),
   "id": zod.number(),
   "userId": zod.number(),
   "title": zod.string(),
@@ -1017,6 +1048,7 @@ export const CreateGoalBody = zod.object({
 })
 
 export const CreateGoalResponse = zod.object({
+  "completedAt": zod.coerce.date().nullish(),
   "id": zod.number(),
   "userId": zod.number(),
   "title": zod.string(),
@@ -1048,6 +1080,7 @@ export const UpdateGoalBody = zod.object({
 })
 
 export const UpdateGoalResponse = zod.object({
+  "completedAt": zod.coerce.date().nullish(),
   "id": zod.number(),
   "userId": zod.number(),
   "title": zod.string(),
@@ -1522,6 +1555,13 @@ export const GetCommunityEventsQueryParams = zod.object({
 })
 
 export const GetCommunityEventsResponseItem = zod.object({
+  "ownResponse": zod.string().nullish(),
+  "myResponse": zod.string().nullish(),
+  "rsvpCounts": zod.object({
+  "confirmed": zod.number().optional(),
+  "maybe": zod.number().optional(),
+  "declined": zod.number().optional()
+}).optional(),
   "id": zod.number(),
   "userId": zod.number(),
   "title": zod.string(),
@@ -1559,6 +1599,13 @@ export const CreateCommunityEventBody = zod.object({
 })
 
 export const CreateCommunityEventResponse = zod.object({
+  "ownResponse": zod.string().nullish(),
+  "myResponse": zod.string().nullish(),
+  "rsvpCounts": zod.object({
+  "confirmed": zod.number().optional(),
+  "maybe": zod.number().optional(),
+  "declined": zod.number().optional()
+}).optional(),
   "id": zod.number(),
   "userId": zod.number(),
   "title": zod.string(),
@@ -1585,6 +1632,13 @@ export const GetCommunityEventParams = zod.object({
 })
 
 export const GetCommunityEventResponse = zod.object({
+  "ownResponse": zod.string().nullish(),
+  "myResponse": zod.string().nullish(),
+  "rsvpCounts": zod.object({
+  "confirmed": zod.number().optional(),
+  "maybe": zod.number().optional(),
+  "declined": zod.number().optional()
+}).optional(),
   "id": zod.number(),
   "userId": zod.number(),
   "title": zod.string(),
@@ -1625,6 +1679,13 @@ export const UpdateCommunityEventBody = zod.object({
 })
 
 export const UpdateCommunityEventResponse = zod.object({
+  "ownResponse": zod.string().nullish(),
+  "myResponse": zod.string().nullish(),
+  "rsvpCounts": zod.object({
+  "confirmed": zod.number().optional(),
+  "maybe": zod.number().optional(),
+  "declined": zod.number().optional()
+}).optional(),
   "id": zod.number(),
   "userId": zod.number(),
   "title": zod.string(),
@@ -1663,10 +1724,17 @@ export const RespondToCommunityEventParams = zod.object({
 })
 
 export const RespondToCommunityEventBody = zod.object({
-  "status": zod.enum(['confirmed', 'declined', 'pending'])
+  "status": zod.enum(['confirmed', 'declined', 'pending', 'maybe'])
 })
 
 export const RespondToCommunityEventResponse = zod.object({
+  "ownResponse": zod.string().nullish(),
+  "myResponse": zod.string().nullish(),
+  "rsvpCounts": zod.object({
+  "confirmed": zod.number().optional(),
+  "maybe": zod.number().optional(),
+  "declined": zod.number().optional()
+}).optional(),
   "id": zod.number(),
   "userId": zod.number(),
   "title": zod.string(),
@@ -2906,6 +2974,53 @@ export const DeleteLifeEventResponse = zod.object({
 })
 
 
+export const GetPulseBlocksResponseItem = zod.object({
+  "userId": zod.number(),
+  "createdAt": zod.coerce.date()
+})
+export const GetPulseBlocksResponse = zod.array(GetPulseBlocksResponseItem)
+
+
+export const BlockPulseUserParams = zod.object({
+  "userId": zod.coerce.number()
+})
+
+export const BlockPulseUserResponse = zod.object({
+  "success": zod.boolean()
+})
+
+
+export const UnblockPulseUserParams = zod.object({
+  "userId": zod.coerce.number()
+})
+
+export const UnblockPulseUserResponse = zod.object({
+  "success": zod.boolean()
+})
+
+
+export const ReportPulsePostParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const reportPulsePostBodyReasonMax = 2000;
+
+
+
+export const ReportPulsePostBody = zod.object({
+  "reason": zod.string().min(1).max(reportPulsePostBodyReasonMax)
+})
+
+export const ReportPulsePostResponse = zod.object({
+  "id": zod.number(),
+  "success": zod.boolean()
+})
+
+
+export const GetPulseReportsResponseItem = zod.record(zod.string(), zod.unknown())
+export const GetPulseReportsResponse = zod.array(GetPulseReportsResponseItem)
+
+
 /**
  * @summary Get the private pulse feed for the current user's circle
  */
@@ -3242,6 +3357,7 @@ export const GetAnnualReviewResponse = zod.object({
 }))
 }),
   "growth": zod.object({
+  "wordCount": zod.number().optional(),
   "journalEntries": zod.number(),
   "moodBreakdown": zod.record(zod.string(), zod.number())
 }),

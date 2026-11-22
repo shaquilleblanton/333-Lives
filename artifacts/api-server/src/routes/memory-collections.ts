@@ -11,7 +11,7 @@ import {
 import { eq, and } from "drizzle-orm";
 import { z } from "zod/v4";
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 // GET /memory-collections — list all collections for user
 router.get("/memory-collections", async (req, res) => {

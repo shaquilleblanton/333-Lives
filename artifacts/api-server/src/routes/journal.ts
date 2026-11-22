@@ -3,10 +3,10 @@ import { Router } from "express";
 import { getUserId } from "../middlewares/auth";
 import { db } from "@workspace/db";
 import { journalEntriesTable, insertJournalEntrySchema, updateJournalEntrySchema } from "@workspace/db/schema";
-import { eq, and } from "drizzle-orm";
+import { eq, and, desc } from "drizzle-orm";
 import { getTodayDate } from "../lib/date";
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 router.get("/journal", async (req, res) => {
   const rows = await db.select().from(journalEntriesTable).where(eq(journalEntriesTable.userId, getUserId(req)));
@@ -15,7 +15,7 @@ router.get("/journal", async (req, res) => {
 
 router.get("/journal/today", async (req, res) => {
   const today = getTodayDate(req);
-  const rows = await db.select().from(journalEntriesTable).where(and(eq(journalEntriesTable.userId, getUserId(req)), eq(journalEntriesTable.date, today))).limit(1);
+  const rows = await db.select().from(journalEntriesTable).where(and(eq(journalEntriesTable.userId, getUserId(req)), eq(journalEntriesTable.date, today))).orderBy(desc(journalEntriesTable.createdAt), desc(journalEntriesTable.id)).limit(1);
   if (rows.length === 0) return res.status(404).json({ error: "No journal entry for today" });
   return res.json(rows[0]);
 });

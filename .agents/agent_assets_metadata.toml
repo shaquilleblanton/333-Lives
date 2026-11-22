@@ -414,3 +414,17 @@ mtime_ms = 1791808222645
 storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:f20274bb-315d-4596-94ff-37f419304b95/75d2dce7-f4e2-433d-8638-3ae503784380/ec123c2c-adf7-4b40-a70a-28ec28a1b80e"
 storage_version_token = "1791808232780338"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "VPNbuMOC0ZHJnnM45DTUx"
+uri = "file://docs/phase2-security-integrity-report.md"
+type = "text"
+title = "Part A and Part B: full verification and rollout report"
+description = "All A1–A8 and B1–B12 outcomes, every changed file, 434 passing tests, measured query counts, development SQL, staged production rollout, rollback and decisions."
+logical_id = "e9a3fd4e-1b02-4f81-bf63-80df6a8b18ef"
+content_hash = "sha256:64138817ffbc175fcc596209b76993c085780e9414d937522959e6ae1c242bf7"
+size = 28923
+mtime_ms = 1795386794052
+storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:f20274bb-315d-4596-94ff-37f419304b95/e9a3fd4e-1b02-4f81-bf63-80df6a8b18ef/766f8740-bee4-4781-a6c9-060736950a1e"
+storage_version_token = "1795386934374266"
+content_type = "text/markdown"

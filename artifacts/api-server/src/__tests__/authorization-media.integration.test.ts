@@ -261,7 +261,7 @@ describe("API authorization regressions", () => {
     const update = await as("regression-owner", `/legacy-letters/${letter.id}`, { method: "PUT", body: JSON.stringify({ content: "updated", mediaUrl: "/objects/new-letter" }) });
     expect(update.status).toBe(200);
     await new Promise(resolve => setImmediate(resolve));
-    expect(storage.deleteObjectEntityFile).toHaveBeenCalledWith("/objects/old-letter");
+    expect(storage.deleteObjectEntityFile).toHaveBeenCalledWith("/objects/old-letter", ownerId);
     const answer = await as("regression-owner", "/story-answers/chapter-regression/prompt-regression", {
       method: "PUT", body: JSON.stringify({ textAnswer: "answer", audioUrl: "/objects/old-audio" }),
     });
@@ -272,11 +272,11 @@ describe("API authorization regressions", () => {
     expect(replace.status).toBe(200);
     await as("regression-owner", "/story-answers/chapter-regression/prompt-regression", { method: "DELETE" });
     await new Promise(resolve => setImmediate(resolve));
-    expect(storage.deleteObjectEntityFile).toHaveBeenCalledWith("/objects/old-audio");
-    expect(storage.deleteObjectEntityFile).toHaveBeenCalledWith("/objects/new-audio");
+    expect(storage.deleteObjectEntityFile).toHaveBeenCalledWith("/objects/old-audio", ownerId);
+    expect(storage.deleteObjectEntityFile).toHaveBeenCalledWith("/objects/new-audio", ownerId);
     await as("regression-owner", `/legacy-letters/${letter.id}`, { method: "DELETE" });
     await new Promise(resolve => setImmediate(resolve));
-    expect(storage.deleteObjectEntityFile).toHaveBeenCalledWith("/objects/new-letter");
+    expect(storage.deleteObjectEntityFile).toHaveBeenCalledWith("/objects/new-letter", ownerId);
   });
 
   it("shows only permitted community events and restricts RSVP to the viewer's Circle", async () => {

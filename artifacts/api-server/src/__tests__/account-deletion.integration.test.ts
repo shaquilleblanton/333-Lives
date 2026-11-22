@@ -47,6 +47,7 @@ vi.mock("../lib/objectStorage", () => ({
 import { db } from "@workspace/db";
 import {
   accountDeletionsTable,
+  cleanupArchiveTable,
   intentionsTable,
   peopleTable,
   usersTable,
@@ -82,6 +83,10 @@ beforeAll(async () => {
     })
     .returning({ id: usersTable.id });
   deletedUserId = deletedUser.id;
+  await db.insert(cleanupArchiveTable).values({
+    sourceTable: "intentions", originalRow: { user_id: deletedUserId, text: "Private original" },
+    reason: "test", cleanupRunId: "account-delete-test",
+  });
 
   const [otherUser] = await db
     .insert(usersTable)
@@ -145,6 +150,7 @@ describe("account deletion", () => {
     });
     expect((await db.select().from(usersTable).where(eq(usersTable.id, deletedUserId)))).toHaveLength(0);
     expect((await db.select().from(intentionsTable).where(eq(intentionsTable.userId, deletedUserId)))).toHaveLength(0);
+    expect((await db.select().from(cleanupArchiveTable).where(eq(cleanupArchiveTable.cleanupRunId, "account-delete-test")))).toHaveLength(0);
     expect((await db.select().from(usersTable).where(eq(usersTable.id, otherUserId)))).toHaveLength(1);
 
     const linkedPerson = await db

@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, timestamp, date } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, timestamp, date, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
@@ -16,7 +16,7 @@ export const relationshipMomentsTable = pgTable("relationship_moments", {
   description: text("description"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
-});
+}, t => [index("relationship_moments_user_idx").on(t.userId), index("relationship_moments_person_idx").on(t.personId)]);
 
 export const insertRelationshipMomentSchema = createInsertSchema(relationshipMomentsTable).omit({ id: true, createdAt: true, updatedAt: true });
 export const updateRelationshipMomentSchema = insertRelationshipMomentSchema.pick({ date: true, type: true, title: true, description: true }).partial();

@@ -6,7 +6,7 @@ import { affirmationsTable, insertAffirmationSchema, updateAffirmationSchema } f
 import { eq, and } from "drizzle-orm";
 import { getTodayDate } from "../lib/date";
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 const DAILY_AFFIRMATIONS = [
   "I am becoming the person I needed when I was younger.",

@@ -6,6 +6,7 @@ import {
   timestamp,
   boolean,
   unique,
+  index,
 } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
@@ -55,7 +56,7 @@ export const pulsePostsTable = pgTable("pulse_posts", {
   expiresAt: timestamp("expires_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
-});
+}, t => [index("pulse_posts_user_created_idx").on(t.userId, t.createdAt)]);
 
 export const pulseReactionsTable = pgTable(
   "pulse_reactions",
@@ -72,7 +73,7 @@ export const pulseReactionsTable = pgTable(
       .$type<PulseReactionType>(),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
-  (t) => [unique("pulse_reactions_post_user_unique").on(t.postId, t.userId)],
+  (t) => [unique("pulse_reactions_post_user_unique").on(t.postId, t.userId), index("pulse_reactions_user_idx").on(t.userId)],
 );
 
 export const insertPulsePostSchema = createInsertSchema(pulsePostsTable)

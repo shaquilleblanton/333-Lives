@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, timestamp, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
@@ -17,7 +17,7 @@ export const feedbackTable = pgTable("feedback", {
   adminNote: text("admin_note"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
-});
+}, t => [index("feedback_user_idx").on(t.userId)]);
 
 export const insertFeedbackSchema = createInsertSchema(feedbackTable)
   .omit({ id: true, userId: true, status: true, adminNote: true, createdAt: true, updatedAt: true })

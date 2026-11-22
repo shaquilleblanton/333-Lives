@@ -180,6 +180,7 @@ export async function requireAuth(
   res: Response,
   next: NextFunction,
 ): Promise<void> {
+  if (typeof req.userId === "number" && req.clerkUserId) { next(); return; }
   try {
     const auth = getAuth(req);
     const clerkUserId = auth?.userId;

@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, timestamp, date } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, timestamp, date, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
@@ -29,7 +29,7 @@ export const familyMembersTable = pgTable("family_members", {
   notes: text("notes"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
-});
+}, t => [index("family_members_user_idx").on(t.userId)]);
 
 export const insertFamilyMemberSchema = createInsertSchema(familyMembersTable)
   .omit({ id: true, createdAt: true, updatedAt: true })
@@ -58,7 +58,7 @@ export const familyMemberMomentsTable = pgTable("family_member_moments", {
   description: text("description"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
-});
+}, t => [index("family_moments_user_idx").on(t.userId), index("family_moments_member_idx").on(t.memberId)]);
 
 export const insertFamilyMemberMomentSchema = createInsertSchema(familyMemberMomentsTable)
   .omit({ id: true, createdAt: true, updatedAt: true })

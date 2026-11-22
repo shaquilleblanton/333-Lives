@@ -1,199 +1,56 @@
 import { Router } from "express";
 import { getUserId } from "../middlewares/auth";
 import { db } from "@workspace/db";
-import {
-  intentionsTable,
-  habitCheckinsTable,
-  habitsTable,
-  gratitudeEntriesTable,
-  goalsTable,
-  lifeEventsTable,
-  legacyLettersTable,
-  messagesTable,
-  vaultItemsTable,
-  relationshipMomentsTable,
-  peopleTable,
-  journalEntriesTable,
-} from "@workspace/db/schema";
-import { eq, and, gte, lte, desc, count, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
+import { getTodayDate, getLocalYearRange } from "../lib/date";
+import { getIntentionStreak } from "../lib/intention-streaks";
 
-const router = Router();
-
-const STOP_WORDS = new Set([
-  "the","a","an","and","or","but","in","on","at","to","for","of","with","is","it",
-  "i","my","me","was","are","be","been","have","has","that","this","they","we","you",
-  "he","she","so","do","did","not","as","by","from","about","had","what","when","who",
-  "will","would","could","should","just","like","more","also","up","all","out","there",
-  "their","one","can","no","if","than","then","its","our","your","him","her","his",
-  "them","any","very","how","feel","felt","today","day","time","know","want","think",
-  "going","make","been","some","year","really","even","back","still","here","good",
-]);
-
+const router = Router({ caseSensitive: true });
+const STOP_WORDS = ["the","and","that","this","with","have","been","from","about","they","their","would","could","should","just","like","more","also","there","your","them","very","feel","felt","today","time","know","want","think","going","make","some","year","really","even","back","still","here","good"];
 router.get("/review/:year", async (req, res) => {
-  const userId = getUserId(req);
-  const year = parseInt(req.params.year, 10);
-
-  if (isNaN(year) || year < 2020 || year > 2100) {
-    return res.status(400).json({ error: "Invalid year" });
-  }
-
-  const yearStart = `${year}-01-01`;
-  const yearEnd = `${year}-12-31`;
-
-  const [
-    intentionDates,
-    gratitudeDates,
-    habitCheckinDates,
-    completedIntentionsResult,
-    completedDates,
-    gratitudeCountResult,
-    habitCheckinCountResult,
-    goalsCompletedResult,
-    lifeEventsResult,
-    lettersResult,
-    messagesResult,
-    vaultResult,
-    momentsByPerson,
-    totalMomentsResult,
-    journalRows,
-  ] = await Promise.all([
-    db.selectDistinct({ date: intentionsTable.date })
-      .from(intentionsTable)
-      .where(and(eq(intentionsTable.userId, userId), gte(intentionsTable.date, yearStart), lte(intentionsTable.date, yearEnd))),
-
-    db.selectDistinct({ date: gratitudeEntriesTable.date })
-      .from(gratitudeEntriesTable)
-      .where(and(eq(gratitudeEntriesTable.userId, userId), gte(gratitudeEntriesTable.date, yearStart), lte(gratitudeEntriesTable.date, yearEnd))),
-
-    db.selectDistinct({ date: habitCheckinsTable.date })
-      .from(habitCheckinsTable)
-      .innerJoin(habitsTable, eq(habitCheckinsTable.habitId, habitsTable.id))
-      .where(and(eq(habitsTable.userId, userId), gte(habitCheckinsTable.date, yearStart), lte(habitCheckinsTable.date, yearEnd))),
-
-    db.select({ total: count() })
-      .from(intentionsTable)
-      .where(and(eq(intentionsTable.userId, userId), eq(intentionsTable.isCompleted, true), gte(intentionsTable.date, yearStart), lte(intentionsTable.date, yearEnd))),
-
-    db.selectDistinct({ date: intentionsTable.date })
-      .from(intentionsTable)
-      .where(and(eq(intentionsTable.userId, userId), eq(intentionsTable.isCompleted, true), gte(intentionsTable.date, yearStart), lte(intentionsTable.date, yearEnd))),
-
-    db.select({ total: count() })
-      .from(gratitudeEntriesTable)
-      .where(and(eq(gratitudeEntriesTable.userId, userId), gte(gratitudeEntriesTable.date, yearStart), lte(gratitudeEntriesTable.date, yearEnd))),
-
-    db.select({ total: count() })
-      .from(habitCheckinsTable)
-      .innerJoin(habitsTable, eq(habitCheckinsTable.habitId, habitsTable.id))
-      .where(and(eq(habitsTable.userId, userId), gte(habitCheckinsTable.date, yearStart), lte(habitCheckinsTable.date, yearEnd))),
-
-    db.select({ total: count() })
-      .from(goalsTable)
-      .where(and(eq(goalsTable.userId, userId), eq(goalsTable.isCompleted, true), sql`EXTRACT(YEAR FROM ${goalsTable.createdAt}) = ${year}`)),
-
-    db.select({ total: count() })
-      .from(lifeEventsTable)
-      .where(and(eq(lifeEventsTable.userId, userId), sql`EXTRACT(YEAR FROM ${lifeEventsTable.createdAt}) = ${year}`)),
-
-    db.select({ total: count() })
-      .from(legacyLettersTable)
-      .where(and(eq(legacyLettersTable.userId, userId), sql`EXTRACT(YEAR FROM ${legacyLettersTable.createdAt}) = ${year}`)),
-
-    db.select({ total: count() })
-      .from(messagesTable)
-      .where(and(eq(messagesTable.userId, userId), sql`EXTRACT(YEAR FROM ${messagesTable.createdAt}) = ${year}`)),
-
-    db.select({ total: count() })
-      .from(vaultItemsTable)
-      .where(and(eq(vaultItemsTable.userId, userId), sql`EXTRACT(YEAR FROM ${vaultItemsTable.createdAt}) = ${year}`)),
-
-    db.select({ personId: relationshipMomentsTable.personId, name: peopleTable.name, momentCount: count() })
-      .from(relationshipMomentsTable)
-      .innerJoin(peopleTable, eq(relationshipMomentsTable.personId, peopleTable.id))
-      .where(and(eq(relationshipMomentsTable.userId, userId), eq(peopleTable.userId, userId), gte(relationshipMomentsTable.date, yearStart), lte(relationshipMomentsTable.date, yearEnd)))
-      .groupBy(relationshipMomentsTable.personId, peopleTable.name)
-      .orderBy(desc(count()))
-      .limit(3),
-
-    db.select({ total: count() })
-      .from(relationshipMomentsTable)
-      .innerJoin(peopleTable, eq(relationshipMomentsTable.personId, peopleTable.id))
-      .where(and(eq(relationshipMomentsTable.userId, userId), eq(peopleTable.userId, userId), gte(relationshipMomentsTable.date, yearStart), lte(relationshipMomentsTable.date, yearEnd))),
-
-    db.select({ content: journalEntriesTable.content, mood: journalEntriesTable.mood })
-      .from(journalEntriesTable)
-      .where(and(eq(journalEntriesTable.userId, userId), sql`EXTRACT(YEAR FROM ${journalEntriesTable.createdAt}) = ${year}`)),
+  const year = Number(req.params.year), userId = getUserId(req);
+  if (!Number.isInteger(year) || year < 2020 || year > 2100) return res.status(400).json({ error: "Invalid year" });
+  const from = `${year}-01-01`, to = `${year}-12-31`, range = getLocalYearRange(req, year);
+  const start = range.start.toISOString(), end = range.end.toISOString();
+  const [countsResult, streak, datesResult, moodsResult, wordsResult, peopleResult] = await Promise.all([
+    db.execute(sql`select
+      (select count(*)::int from intentions where user_id=${userId} and is_completed and date between ${from} and ${to}) as intentions_completed,
+      (select count(*)::int from gratitude_entries where user_id=${userId} and date between ${from} and ${to}) as gratitude_entries,
+      (select count(*)::int from habit_checkins c join habits h on h.id=c.habit_id where h.user_id=${userId} and c.date between ${from} and ${to}) as habit_checkins,
+      (select count(*)::int from goals where user_id=${userId} and completed_at between ${start} and ${end}) as goals_completed,
+      (select count(*)::int from life_events where user_id=${userId} and created_at between ${start} and ${end}) as life_events,
+      (select count(*)::int from legacy_letters where user_id=${userId} and created_at between ${start} and ${end}) as letters,
+      (select count(*)::int from messages where user_id=${userId} and created_at between ${start} and ${end}) as messages,
+      (select count(*)::int from vault_items where user_id=${userId} and created_at between ${start} and ${end}) as vault_items,
+      (select count(*)::int from relationship_moments m join people p on p.id=m.person_id where m.user_id=${userId} and p.user_id=${userId} and m.date between ${from} and ${to}) as moments,
+      (select count(*)::int from journal_entries where user_id=${userId} and date between ${from} and ${to}) as journal_entries`),
+    getIntentionStreak(userId, getTodayDate(req), from, to),
+    db.execute(sql`select count(*)::int as total from (
+      select date from intentions where user_id=${userId} and date between ${from} and ${to}
+      union select date from gratitude_entries where user_id=${userId} and date between ${from} and ${to}
+      union select c.date from habit_checkins c join habits h on h.id=c.habit_id where h.user_id=${userId} and c.date between ${from} and ${to}
+    ) days`),
+    db.execute(sql`select mood,count(*)::int as total from journal_entries where user_id=${userId} and date between ${from} and ${to} group by mood`),
+    db.execute(sql`with words as materialized (
+      select lower(token) as token from journal_entries j cross join lateral regexp_split_to_table(j.content, '[^[:alnum:]_]+') token
+      where j.user_id=${userId} and j.date between ${from} and ${to} and token <> ''
+    ) select (select count(*)::int from words) as word_count,
+      (select token from words where length(token)>3 and token not in (${sql.join(STOP_WORDS.map(w => sql`${w}`), sql`,`)})
+        group by token order by count(*) desc,token asc limit 1) as top_word`),
+    db.execute(sql`select p.id as person_id,p.name,count(*)::int as moment_count
+      from relationship_moments m join people p on p.id=m.person_id
+      where m.user_id=${userId} and p.user_id=${userId} and m.date between ${from} and ${to}
+      group by p.id,p.name order by count(*) desc,p.id limit 5`),
   ]);
-
-  const allDates = new Set([
-    ...intentionDates.map((r) => r.date),
-    ...gratitudeDates.map((r) => r.date),
-    ...habitCheckinDates.map((r) => r.date),
-  ]);
-  const daysActive = allDates.size;
-
-  const sortedDates = completedDates.map((r) => r.date).sort();
-  let longestStreak = 0;
-  let currentStreak = 0;
-  let prevMs: number | null = null;
-  for (const dateStr of sortedDates) {
-    const ms = new Date(dateStr).getTime();
-    if (prevMs !== null) {
-      const diff = Math.round((ms - prevMs) / 86400000);
-      if (diff === 1) {
-        currentStreak++;
-      } else {
-        longestStreak = Math.max(longestStreak, currentStreak);
-        currentStreak = 1;
-      }
-    } else {
-      currentStreak = 1;
-    }
-    prevMs = ms;
-  }
-  longestStreak = Math.max(longestStreak, currentStreak);
-
-  const moodBreakdown: Record<string, number> = {};
-  const wordCounts: Record<string, number> = {};
-  for (const entry of journalRows) {
-    moodBreakdown[entry.mood] = (moodBreakdown[entry.mood] ?? 0) + 1;
-    const words = entry.content.toLowerCase().split(/\W+/).filter((w) => w.length > 3 && !STOP_WORDS.has(w));
-    for (const w of words) {
-      wordCounts[w] = (wordCounts[w] ?? 0) + 1;
-    }
-  }
-  const topWord = Object.entries(wordCounts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
-
+  const c = countsResult.rows[0], words = wordsResult.rows[0];
   return res.json({
     year,
-    numbers: {
-      daysActive,
-      intentionsCompleted: Number(completedIntentionsResult[0]?.total ?? 0),
-      longestStreak,
-      gratitudeEntries: Number(gratitudeCountResult[0]?.total ?? 0),
-      habitCheckins: Number(habitCheckinCountResult[0]?.total ?? 0),
-      goalsCompleted: Number(goalsCompletedResult[0]?.total ?? 0),
-    },
-    story: {
-      lifeEventsAdded: Number(lifeEventsResult[0]?.total ?? 0),
-      lettersWritten: Number(lettersResult[0]?.total ?? 0),
-      futureMessagesSet: Number(messagesResult[0]?.total ?? 0),
-      vaultItemsAdded: Number(vaultResult[0]?.total ?? 0),
-    },
-    people: {
-      totalMoments: Number(totalMomentsResult[0]?.total ?? 0),
-      topPeople: momentsByPerson.map((p) => ({
-        personId: p.personId,
-        name: p.name,
-        momentCount: Number(p.momentCount),
-      })),
-    },
-    growth: {
-      journalEntries: journalRows.length,
-      moodBreakdown,
-    },
-    topWord,
+    numbers: { daysActive: datesResult.rows[0].total, intentionsCompleted: c.intentions_completed,
+      longestStreak: streak.longestStreak, gratitudeEntries: c.gratitude_entries, habitCheckins: c.habit_checkins, goalsCompleted: c.goals_completed },
+    story: { lifeEventsAdded: c.life_events, lettersWritten: c.letters, futureMessagesSet: c.messages, vaultItemsAdded: c.vault_items },
+    people: { totalMoments: c.moments, topPeople: peopleResult.rows.map(p => ({ personId: p.person_id, name: p.name, momentCount: p.moment_count })) },
+    growth: { journalEntries: c.journal_entries, moodBreakdown: Object.fromEntries(moodsResult.rows.map(r => [r.mood, r.total])), wordCount: words.word_count },
+    topWord: words.top_word ?? null,
   });
 });
-
 export default router;

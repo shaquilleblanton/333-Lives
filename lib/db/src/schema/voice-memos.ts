@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, timestamp, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
@@ -12,7 +12,7 @@ export const voiceMemosTable = pgTable("voice_memos", {
   recordedAt: timestamp("recorded_at").notNull().defaultNow(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
-});
+}, t => [index("voice_memos_user_idx").on(t.userId)]);
 
 export const insertVoiceMemoSchema = createInsertSchema(voiceMemosTable).omit({ id: true, createdAt: true, updatedAt: true });
 export const updateVoiceMemoSchema = insertVoiceMemoSchema.pick({ title: true }).partial();

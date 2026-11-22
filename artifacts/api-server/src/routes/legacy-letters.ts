@@ -6,7 +6,7 @@ import { legacyLettersTable, insertLegacyLetterSchema, updateLegacyLetterSchema 
 import { eq, and } from "drizzle-orm";
 import { ObjectStorageService } from "../lib/objectStorage";
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 const objectStorageService = new ObjectStorageService();
 
 router.get("/legacy-letters", async (req, res) => {
@@ -59,7 +59,7 @@ router.put("/legacy-letters/:id", async (req, res) => {
   const validated = insertLegacyLetterSchema.safeParse({ ...existing[0], ...parsed.data });
   if (!validated.success) return res.status(400).json({ error: validated.error.message });
   const updated = await db.update(legacyLettersTable).set({ ...parsed.data, updatedAt: new Date() }).where(and(eq(legacyLettersTable.id, id), eq(legacyLettersTable.userId, getUserId(req)))).returning();
-  if (existing[0].mediaUrl && existing[0].mediaUrl !== updated[0].mediaUrl) objectStorageService.deleteObjectEntityFile(existing[0].mediaUrl).catch((err) => req.log.warn({ err }, "Letter media cleanup failed"));
+  if (existing[0].mediaUrl && existing[0].mediaUrl !== updated[0].mediaUrl) objectStorageService.deleteObjectEntityFile(existing[0].mediaUrl, getUserId(req)).catch((err) => req.log.warn({ err }, "Letter media cleanup failed"));
   return res.json(updated[0]);
 });
 
@@ -87,7 +87,7 @@ router.delete("/legacy-letters/:id", async (req, res) => {
   const id = parseIntParam(req.params.id, "id");
   const existing = await db.select({ mediaUrl: legacyLettersTable.mediaUrl }).from(legacyLettersTable).where(and(eq(legacyLettersTable.id, id), eq(legacyLettersTable.userId, getUserId(req)))).limit(1);
   await db.delete(legacyLettersTable).where(and(eq(legacyLettersTable.id, id), eq(legacyLettersTable.userId, getUserId(req))));
-  if (existing[0]?.mediaUrl) objectStorageService.deleteObjectEntityFile(existing[0].mediaUrl).catch((err) => req.log.warn({ err }, "Letter media cleanup failed"));
+  if (existing[0]?.mediaUrl) objectStorageService.deleteObjectEntityFile(existing[0].mediaUrl, getUserId(req)).catch((err) => req.log.warn({ err }, "Letter media cleanup failed"));
   return res.json({ success: true });
 });
 

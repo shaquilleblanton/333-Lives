@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, boolean, timestamp, date } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, boolean, timestamp, date, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
@@ -28,7 +28,7 @@ export const legacyLettersTable = pgTable("legacy_letters", {
   deliveredAt: timestamp("delivered_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
-});
+}, t => [index("legacy_letters_user_idx").on(t.userId)]);
 
 const baseLegacyLetterSchema = createInsertSchema(legacyLettersTable).omit({ id: true, createdAt: true, updatedAt: true, deliveredAt: true, status: true, isSealed: true });
 

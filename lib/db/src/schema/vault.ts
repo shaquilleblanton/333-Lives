@@ -34,7 +34,7 @@ export const vaultItemsTable = pgTable("vault_items", {
   mimeType: text("mime_type"),
   sizeBytes: integer("size_bytes"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}, t => [index("vault_items_user_idx").on(t.userId)]);
 
 export const insertVaultItemSchema = createInsertSchema(vaultItemsTable).omit({ id: true, createdAt: true });
 export type InsertVaultItem = z.infer<typeof insertVaultItemSchema>;
@@ -52,7 +52,7 @@ export const familyLinksTable = pgTable("family_links", {
   expiresAt: timestamp("expires_at"),
   revokedAt: timestamp("revoked_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}, t => [index("family_links_inviter_idx").on(t.inviterId), index("family_links_invitee_idx").on(t.inviteeId)]);
 
 export type FamilyLink = typeof familyLinksTable.$inferSelect;
 
@@ -84,7 +84,7 @@ export const vaultContactsTable = pgTable("vault_contacts", {
   notes: text("notes"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
-});
+}, t => [index("vault_contacts_user_idx").on(t.userId)]);
 
 export const insertVaultContactSchema = createInsertSchema(vaultContactsTable).omit({ id: true, createdAt: true, updatedAt: true });
 export const updateVaultContactSchema = insertVaultContactSchema.partial().omit({ userId: true });

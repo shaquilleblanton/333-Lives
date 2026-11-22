@@ -77,6 +77,8 @@ import type {
   GetIntentionsParams,
   GetLegacyLettersParams,
   GetMessagesParams,
+  GetPulseBlocks200Item,
+  GetPulseReports200Item,
   GetVaultItemsParams,
   GetWorkoutsParams,
   Goal,
@@ -99,6 +101,8 @@ import type {
   RelationshipMoment,
   ReorderBlocksBody,
   ReorderItemsBody,
+  ReportPulsePost201,
+  ReportPulsePostBody,
   RespondToCommunityEventBody,
   StoryAnswer,
   SuccessResponse,
@@ -3037,6 +3041,76 @@ export const useDeleteHabit = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getDeleteHabitMutationOptions(options));
+    }
+
+export const getUndoHabitCheckinUrl = (id: number,) => {
+
+
+
+
+  return `/api/habits/${id}/checkin`
+}
+
+/**
+ * @summary Undo only today's habit check-in
+ */
+export const undoHabitCheckin = async (id: number, options?: RequestInit): Promise<Habit> => {
+
+  return customFetch<Habit>(getUndoHabitCheckinUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+export const getUndoHabitCheckinMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof undoHabitCheckin>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof undoHabitCheckin>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['undoHabitCheckin'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof undoHabitCheckin>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  undoHabitCheckin(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UndoHabitCheckinMutationResult = NonNullable<Awaited<ReturnType<typeof undoHabitCheckin>>>
+
+    export type UndoHabitCheckinMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Undo only today's habit check-in
+ */
+export const useUndoHabitCheckin = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof undoHabitCheckin>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof undoHabitCheckin>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getUndoHabitCheckinMutationOptions(options));
     }
 
 export const getCheckInHabitUrl = (id: number,) => {
@@ -9351,6 +9425,341 @@ export const useDeleteLifeEvent = <TError = ErrorType<unknown>,
       > => {
       return useMutation(getDeleteLifeEventMutationOptions(options));
     }
+
+export const getGetPulseBlocksUrl = () => {
+
+
+
+
+  return `/api/pulse/blocks`
+}
+
+export const getPulseBlocks = async ( options?: RequestInit): Promise<GetPulseBlocks200Item[]> => {
+
+  return customFetch<GetPulseBlocks200Item[]>(getGetPulseBlocksUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPulseBlocksQueryKey = () => {
+    return [
+    `/api/pulse/blocks`
+    ] as const;
+    }
+
+
+export const getGetPulseBlocksQueryOptions = <TData = Awaited<ReturnType<typeof getPulseBlocks>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPulseBlocks>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPulseBlocksQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPulseBlocks>>> = ({ signal }) => getPulseBlocks({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPulseBlocks>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPulseBlocksQueryResult = NonNullable<Awaited<ReturnType<typeof getPulseBlocks>>>
+export type GetPulseBlocksQueryError = ErrorType<unknown>
+
+
+
+export function useGetPulseBlocks<TData = Awaited<ReturnType<typeof getPulseBlocks>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPulseBlocks>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPulseBlocksQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getBlockPulseUserUrl = (userId: number,) => {
+
+
+
+
+  return `/api/pulse/blocks/${userId}`
+}
+
+export const blockPulseUser = async (userId: number, options?: RequestInit): Promise<SuccessResponse> => {
+
+  return customFetch<SuccessResponse>(getBlockPulseUserUrl(userId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getBlockPulseUserMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof blockPulseUser>>, TError,{userId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof blockPulseUser>>, TError,{userId: number}, TContext> => {
+
+const mutationKey = ['blockPulseUser'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof blockPulseUser>>, {userId: number}> = (props) => {
+          const {userId} = props ?? {};
+
+          return  blockPulseUser(userId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type BlockPulseUserMutationResult = NonNullable<Awaited<ReturnType<typeof blockPulseUser>>>
+
+    export type BlockPulseUserMutationError = ErrorType<unknown>
+
+    export const useBlockPulseUser = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof blockPulseUser>>, TError,{userId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof blockPulseUser>>,
+        TError,
+        {userId: number},
+        TContext
+      > => {
+      return useMutation(getBlockPulseUserMutationOptions(options));
+    }
+
+export const getUnblockPulseUserUrl = (userId: number,) => {
+
+
+
+
+  return `/api/pulse/blocks/${userId}`
+}
+
+export const unblockPulseUser = async (userId: number, options?: RequestInit): Promise<SuccessResponse> => {
+
+  return customFetch<SuccessResponse>(getUnblockPulseUserUrl(userId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+export const getUnblockPulseUserMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unblockPulseUser>>, TError,{userId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof unblockPulseUser>>, TError,{userId: number}, TContext> => {
+
+const mutationKey = ['unblockPulseUser'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof unblockPulseUser>>, {userId: number}> = (props) => {
+          const {userId} = props ?? {};
+
+          return  unblockPulseUser(userId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UnblockPulseUserMutationResult = NonNullable<Awaited<ReturnType<typeof unblockPulseUser>>>
+
+    export type UnblockPulseUserMutationError = ErrorType<unknown>
+
+    export const useUnblockPulseUser = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unblockPulseUser>>, TError,{userId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof unblockPulseUser>>,
+        TError,
+        {userId: number},
+        TContext
+      > => {
+      return useMutation(getUnblockPulseUserMutationOptions(options));
+    }
+
+export const getReportPulsePostUrl = (id: number,) => {
+
+
+
+
+  return `/api/pulse/posts/${id}/report`
+}
+
+export const reportPulsePost = async (id: number,
+    reportPulsePostBody: ReportPulsePostBody, options?: RequestInit): Promise<ReportPulsePost201> => {
+
+  return customFetch<ReportPulsePost201>(getReportPulsePostUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(reportPulsePostBody)
+  }
+);}
+
+
+
+
+export const getReportPulsePostMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reportPulsePost>>, TError,{id: number;data: BodyType<ReportPulsePostBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reportPulsePost>>, TError,{id: number;data: BodyType<ReportPulsePostBody>}, TContext> => {
+
+const mutationKey = ['reportPulsePost'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reportPulsePost>>, {id: number;data: BodyType<ReportPulsePostBody>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  reportPulsePost(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReportPulsePostMutationResult = NonNullable<Awaited<ReturnType<typeof reportPulsePost>>>
+    export type ReportPulsePostMutationBody = BodyType<ReportPulsePostBody>
+    export type ReportPulsePostMutationError = ErrorType<unknown>
+
+    export const useReportPulsePost = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reportPulsePost>>, TError,{id: number;data: BodyType<ReportPulsePostBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof reportPulsePost>>,
+        TError,
+        {id: number;data: BodyType<ReportPulsePostBody>},
+        TContext
+      > => {
+      return useMutation(getReportPulsePostMutationOptions(options));
+    }
+
+export const getGetPulseReportsUrl = () => {
+
+
+
+
+  return `/api/feedback/reports`
+}
+
+export const getPulseReports = async ( options?: RequestInit): Promise<GetPulseReports200Item[]> => {
+
+  return customFetch<GetPulseReports200Item[]>(getGetPulseReportsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPulseReportsQueryKey = () => {
+    return [
+    `/api/feedback/reports`
+    ] as const;
+    }
+
+
+export const getGetPulseReportsQueryOptions = <TData = Awaited<ReturnType<typeof getPulseReports>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPulseReports>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPulseReportsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPulseReports>>> = ({ signal }) => getPulseReports({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPulseReports>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPulseReportsQueryResult = NonNullable<Awaited<ReturnType<typeof getPulseReports>>>
+export type GetPulseReportsQueryError = ErrorType<unknown>
+
+
+
+export function useGetPulseReports<TData = Awaited<ReturnType<typeof getPulseReports>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPulseReports>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPulseReportsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetPulseFeedUrl = () => {
 

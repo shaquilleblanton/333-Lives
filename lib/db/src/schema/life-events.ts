@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, timestamp, boolean, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, timestamp, boolean, jsonb, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
@@ -38,7 +38,7 @@ export const lifeEventsTable = pgTable("life_events", {
   mediaUrls: jsonb("media_urls").$type<MediaAttachment[]>().notNull().default([]),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
-});
+}, t => [index("life_events_user_idx").on(t.userId)]);
 
 export const createLifeEventSchema = createInsertSchema(lifeEventsTable)
   .omit({ id: true, userId: true, createdAt: true, updatedAt: true })

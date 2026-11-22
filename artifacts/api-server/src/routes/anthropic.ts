@@ -13,8 +13,9 @@ import {
 import { eq, and, desc, gte, inArray } from "drizzle-orm";
 import { anthropic } from "@workspace/integrations-anthropic-ai";
 import { getTodayDate } from "../lib/date";
+import { habitCheckinsByUser, presentHabit } from "../lib/habit-responses";
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 // ─── Conversations ────────────────────────────────────────────────────────────
 
@@ -192,16 +193,7 @@ router.get("/anthropic/coach", async (req, res) => {
         .from(habitsTable)
         .where(eq(habitsTable.userId, userId))
         .orderBy(desc(habitsTable.currentStreak)),
-      db
-        .select()
-        .from(habitCheckinsTable)
-        .where(
-          and(
-            eq(habitCheckinsTable.date, today),
-            inArray(habitCheckinsTable.habitId, db.select({ id: habitsTable.id }).from(habitsTable).where(eq(habitsTable.userId, userId))),
-          )
-        )
-        .limit(20),
+      habitCheckinsByUser(userId, today),
       db
         .select()
         .from(intentionsTable)
@@ -220,7 +212,7 @@ router.get("/anthropic/coach", async (req, res) => {
   // Build context string for Claude
   const habitsSummary =
     habits.length > 0
-      ? habits
+      ? habits.map(h => presentHabit(h, recentCheckins.get(h.id) ?? [], today)).sort((a, b) => b.currentStreak - a.currentStreak)
           .slice(0, 5)
           .map(
             (h) =>

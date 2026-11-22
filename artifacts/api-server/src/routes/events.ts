@@ -5,7 +5,7 @@ import { db } from "@workspace/db";
 import { eventsTable, insertEventSchema, updateEventSchema } from "@workspace/db/schema";
 import { eq, and } from "drizzle-orm";
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 router.get("/events", async (req, res) => {
   const { type } = req.query;

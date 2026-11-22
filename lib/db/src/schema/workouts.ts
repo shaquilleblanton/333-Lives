@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, boolean, timestamp, date } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, boolean, timestamp, date, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
@@ -18,7 +18,7 @@ export const workoutSessionsTable = pgTable("workout_sessions", {
   position: integer("position").notNull().default(0),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
-});
+}, t => [index("workouts_user_date_idx").on(t.userId, t.date)]);
 
 export const workoutBlocksTable = pgTable("workout_blocks", {
   id: serial("id").primaryKey(),
@@ -32,7 +32,7 @@ export const workoutBlocksTable = pgTable("workout_blocks", {
   completed: boolean("completed").notNull().default(false),
   notes: text("notes"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}, t => [index("workout_blocks_session_idx").on(t.sessionId)]);
 
 export const insertWorkoutSessionSchema = createInsertSchema(workoutSessionsTable).omit({ id: true, createdAt: true, updatedAt: true });
 export const updateWorkoutSessionSchema = insertWorkoutSessionSchema.pick({ title: true, date: true, focus: true, status: true, notes: true, position: true }).partial();

@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, boolean, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, boolean, timestamp, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
@@ -18,7 +18,7 @@ export const eventsTable = pgTable("events", {
   }).notNull().default("scheduled"),
   color: text("color"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}, t => [index("events_user_start_idx").on(t.userId, t.startTime)]);
 
 export const insertEventSchema = createInsertSchema(eventsTable).omit({ id: true, createdAt: true });
 export const updateEventSchema = insertEventSchema.pick({ title: true, description: true, type: true, startTime: true, endTime: true, isRecurring: true, recurringPattern: true, windowType: true, color: true }).partial();

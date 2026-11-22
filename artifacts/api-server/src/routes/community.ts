@@ -2,10 +2,11 @@ import { parseIntParam } from "../lib/params";
 import { Router } from "express";
 import { getUserId } from "../middlewares/auth";
 import { db } from "@workspace/db";
-import { communityCalendarTable, insertCommunityEventSchema, updateCommunityEventSchema, peopleTable } from "@workspace/db/schema";
+import { communityCalendarTable, communityRsvpsTable, insertCommunityEventSchema, updateCommunityEventSchema, peopleTable } from "@workspace/db/schema";
+import { withRsvps } from "../lib/community-responses";
 import { eq, and, inArray, or } from "drizzle-orm";
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 /**
  * Community calendar — circle-facing view.
@@ -96,7 +97,7 @@ router.get("/community", async (req, res) => {
   if (category)  rows = rows.filter(e => e.category === category);
   rows.sort((a, b) => a.startDate.localeCompare(b.startDate));
   const visible = rows.map(applyCircleVisibility).filter((e): e is NonNullable<typeof e> => e !== null);
-  return res.json(visible);
+  return res.json(await withRsvps(visible, userId));
 });
 
 router.get("/community/:id", async (req, res) => {
@@ -109,7 +110,7 @@ router.get("/community/:id", async (req, res) => {
   if (rows.length === 0) return res.status(404).json({ error: "Event not found" });
   const visible = applyCircleVisibility(rows[0]!);
   if (!visible) return res.status(404).json({ error: "Event not found" });
-  return res.json(visible);
+  return res.json((await withRsvps([visible], userId))[0]);
 });
 
 router.post("/community", async (req, res) => {
@@ -120,7 +121,8 @@ router.post("/community", async (req, res) => {
   const inserted = await db.insert(communityCalendarTable)
     .values({ ...parsed.data, ...legacyFields(windowType) })
     .returning();
-  return res.status(201).json(applyCircleVisibility(inserted[0]!));
+  const visible = applyCircleVisibility(inserted[0]!);
+  return res.status(201).json(visible ? (await withRsvps([visible], getUserId(req)))[0] : null);
 });
 
 router.put("/community/:id", async (req, res) => {
@@ -134,13 +136,14 @@ router.put("/community/:id", async (req, res) => {
     .where(and(eq(communityCalendarTable.id, id), eq(communityCalendarTable.userId, getUserId(req))))
     .returning();
   if (updated.length === 0) return res.status(404).json({ error: "Event not found" });
-  return res.json(applyCircleVisibility(updated[0]!));
+  const visible = applyCircleVisibility(updated[0]!);
+  return res.json(visible ? (await withRsvps([visible], getUserId(req)))[0] : null);
 });
 
 router.post("/community/:id/respond", async (req, res) => {
   const id = parseIntParam(req.params.id, "id");
   const { status } = req.body;
-  if (!["confirmed", "declined", "pending"].includes(status)) {
+  if (!["confirmed", "declined", "pending", "maybe"].includes(status)) {
     return res.status(400).json({ error: "Invalid status" });
   }
   const userId = getUserId(req);
@@ -158,12 +161,10 @@ router.post("/community/:id/respond", async (req, res) => {
   if (authorized.length === 0 || !applyCircleVisibility(authorized[0]!)) {
     return res.status(404).json({ error: "Event not found" });
   }
-  const updated = await db.update(communityCalendarTable)
-    .set({ status, updatedAt: new Date() })
-    .where(and(eq(communityCalendarTable.id, id), inArray(communityCalendarTable.userId, circleIds)))
-    .returning();
-  if (updated.length === 0) return res.status(404).json({ error: "Event not found" });
-  return res.json(applyCircleVisibility(updated[0]!));
+  if (resolveWindowType(authorized[0]) === "locked") return res.status(409).json({ error: "This event is busy and is not accepting responses." });
+  await db.insert(communityRsvpsTable).values({ eventId: id, userId, status })
+    .onConflictDoUpdate({ target: [communityRsvpsTable.eventId, communityRsvpsTable.userId], set: { status, updatedAt: new Date() } });
+  return res.json((await withRsvps([applyCircleVisibility(authorized[0])!], userId))[0]);
 });
 
 router.delete("/community/:id", async (req, res) => {

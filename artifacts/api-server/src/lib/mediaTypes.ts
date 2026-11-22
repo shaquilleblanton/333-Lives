@@ -4,11 +4,12 @@ export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic
 // arbitrary audio/*, HTML, SVG or executable uploads.
 export const AUDIO_TYPES = ["audio/m4a", "audio/x-m4a", "audio/mp4", "audio/aac", "audio/mpeg", "audio/wav", "audio/x-wav", "audio/wave", "audio/webm", "audio/ogg", "audio/opus"];
 export const VIDEO_TYPES = ["video/mp4", "video/quicktime", "video/webm"];
-export type MediaKind = "image" | "audio" | "video" | "media";
+export const DOCUMENT_TYPES = ["application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain", "image/tiff", "image/bmp"];
+export type MediaKind = "image" | "audio" | "video" | "media" | "document";
 
 export function isAllowedMediaType(contentType: string, kind: MediaKind = "media"): boolean {
   const type = contentType.split(";")[0].trim().toLowerCase();
-  return (kind === "image" ? IMAGE_TYPES : kind === "audio" ? AUDIO_TYPES :
+  return (kind === "document" ? [...DOCUMENT_TYPES, ...IMAGE_TYPES] : kind === "image" ? IMAGE_TYPES : kind === "audio" ? AUDIO_TYPES :
     kind === "video" ? VIDEO_TYPES : [...IMAGE_TYPES, ...AUDIO_TYPES]).includes(type);
 }
 

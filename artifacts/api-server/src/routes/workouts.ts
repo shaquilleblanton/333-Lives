@@ -12,7 +12,7 @@ import {
 } from "@workspace/db/schema";
 import { eq, and, gte, lte, asc, inArray } from "drizzle-orm";
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 async function sessionWithBlocks(id: number, userId: number) {
   const rows = await db

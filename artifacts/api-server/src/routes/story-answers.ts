@@ -5,7 +5,7 @@ import { storyAnswersTable, upsertStoryAnswerSchema } from "@workspace/db/schema
 import { eq, and } from "drizzle-orm";
 import { ObjectStorageService } from "../lib/objectStorage";
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 const objectStorageService = new ObjectStorageService();
 
 router.get("/story-answers", async (req, res) => {
@@ -43,13 +43,13 @@ router.put("/story-answers/:chapterId/:promptId", async (req, res) => {
     .onConflictDoUpdate({
       target: [storyAnswersTable.userId, storyAnswersTable.chapterId, storyAnswersTable.promptId],
       set: {
-        textAnswer: parsed.data.textAnswer ?? null,
-        audioUrl: parsed.data.audioUrl ?? null,
+        ...("textAnswer" in req.body ? { textAnswer: parsed.data.textAnswer ?? null } : {}),
+        ...("audioUrl" in req.body ? { audioUrl: parsed.data.audioUrl ?? null } : {}),
         updatedAt: new Date(),
       },
     })
     .returning();
-  if (previous[0]?.audioUrl && previous[0].audioUrl !== rows[0].audioUrl) objectStorageService.deleteObjectEntityFile(previous[0].audioUrl).catch((err) => req.log.warn({ err }, "Story audio cleanup failed"));
+  if (previous[0]?.audioUrl && previous[0].audioUrl !== rows[0].audioUrl) objectStorageService.deleteObjectEntityFile(previous[0].audioUrl, getUserId(req)).catch((err) => req.log.warn({ err }, "Story audio cleanup failed"));
   return res.json(rows[0]);
 });
 
@@ -65,7 +65,7 @@ router.delete("/story-answers/:chapterId/:promptId", async (req, res) => {
         eq(storyAnswersTable.promptId, promptId),
       ),
     );
-  if (previous[0]?.audioUrl) objectStorageService.deleteObjectEntityFile(previous[0].audioUrl).catch((err) => req.log.warn({ err }, "Story audio cleanup failed"));
+  if (previous[0]?.audioUrl) objectStorageService.deleteObjectEntityFile(previous[0].audioUrl, getUserId(req)).catch((err) => req.log.warn({ err }, "Story audio cleanup failed"));
   return res.json({ success: true });
 });
 

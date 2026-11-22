@@ -14,12 +14,15 @@ import {
   usersTable,
   peopleTable,
   PULSE_REACTION_TYPES,
+  pulseBlocksTable,
+  pulseReportsTable,
   type PulseReactionType,
 } from "@workspace/db/schema";
 import { eq, and, or, gt, isNull, isNotNull, desc, inArray, sql } from "drizzle-orm";
 import { ObjectStorageService } from "../lib/objectStorage";
+import { blockedUserIds } from "../lib/pulse-blocks";
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 const objectStorage = new ObjectStorageService();
 
 type ReactionCounts = Record<"fire" | "pray" | "love" | "strength", number>;
@@ -56,7 +59,8 @@ async function resolveVisibleUserIds(userId: number): Promise<number[]> {
     .map((r) => r.linkedUserId)
     .filter((id): id is number => id !== null);
 
-  return [...new Set([userId, ...circleUserIds])];
+  const blocked = await blockedUserIds(userId);
+  return [...new Set([userId, ...circleUserIds])].filter(id => !blocked.has(id));
 }
 
 /**
@@ -76,10 +80,12 @@ async function buildFeedResponse(
   if (posts.length === 0) return [];
 
   const postIds = posts.map((p) => p.id);
-  const allReactions = await db
+  const rawReactions = await db
     .select()
     .from(pulseReactionsTable)
     .where(inArray(pulseReactionsTable.postId, postIds));
+  const blocked = await blockedUserIds(currentUserId);
+  const allReactions = rawReactions.filter(r => !blocked.has(r.userId));
 
   const reactionsByPost = new Map<number, typeof allReactions>();
   for (const r of allReactions) {
@@ -150,6 +156,34 @@ async function findVisiblePost(
 }
 
 // GET /pulse/feed — posts from users in the current user's People-based circle (+ own posts).
+router.get("/pulse/blocks", async (req, res) => {
+  const rows = await db.select({ userId: pulseBlocksTable.blockedUserId, createdAt: pulseBlocksTable.createdAt })
+    .from(pulseBlocksTable).where(eq(pulseBlocksTable.userId, getUserId(req)));
+  return res.json(rows);
+});
+router.post("/pulse/blocks/:userId", async (req, res) => {
+  const userId = getUserId(req), blockedUserId = parseIntParam(req.params.userId);
+  if (userId === blockedUserId) return res.status(400).json({ error: "You cannot block yourself." });
+  const [target] = await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.id, blockedUserId));
+  if (!target) return res.status(404).json({ error: "User not found" });
+  await db.insert(pulseBlocksTable).values({ userId, blockedUserId }).onConflictDoNothing();
+  return res.json({ success: true });
+});
+router.delete("/pulse/blocks/:userId", async (req, res) => {
+  await db.delete(pulseBlocksTable).where(and(eq(pulseBlocksTable.userId, getUserId(req)), eq(pulseBlocksTable.blockedUserId, parseIntParam(req.params.userId))));
+  return res.json({ success: true });
+});
+router.post("/pulse/posts/:id/report", async (req, res) => {
+  const reason = req.body.reason;
+  if (typeof reason !== "string" || !reason.trim() || reason.length > 2000) return res.status(400).json({ error: "Please give a report reason of up to 2,000 characters." });
+  const post = await findVisiblePost(parseIntParam(req.params.id), getUserId(req), new Date());
+  if (!post) return res.status(404).json({ error: "Post not found" });
+  const [report] = await db.insert(pulseReportsTable).values({
+    postId: post.id, userId: getUserId(req), reason: reason.trim(),
+    postSnapshot: { id: post.id, userId: post.userId, content: post.content, type: post.type, createdAt: post.createdAt.toISOString() },
+  }).returning();
+  return res.status(201).json({ id: report.id, success: true });
+});
 router.get("/pulse/feed", async (req, res) => {
   const currentUserId = getUserId(req);
   const now = new Date();
@@ -262,8 +296,7 @@ router.delete("/pulse/posts/:id", async (req, res) => {
 
   if (deleted.mediaUrl) {
     try {
-      const file = await objectStorage.getObjectEntityFile(deleted.mediaUrl);
-      await file.delete();
+      await objectStorage.deleteObjectEntityFile(deleted.mediaUrl, getUserId(req));
     } catch {
       // best-effort cleanup
     }

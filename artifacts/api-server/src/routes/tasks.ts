@@ -5,7 +5,7 @@ import { db } from "@workspace/db";
 import { tasksTable, insertTaskSchema, updateTaskSchema } from "@workspace/db/schema";
 import { eq, and, asc } from "drizzle-orm";
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 router.get("/tasks", async (req, res) => {
   const rows = await db

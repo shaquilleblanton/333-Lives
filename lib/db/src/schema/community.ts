@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, boolean, timestamp, date } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, boolean, timestamp, date, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
@@ -25,7 +25,7 @@ export const communityCalendarTable = pgTable("community_calendar", {
   color: text("color"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
-});
+}, t => [index("community_user_idx").on(t.userId)]);
 
 // isOpenDay and isPublic are deprecated legacy fields — omitted from external
 // schema validation and derived internally from windowType on every write.

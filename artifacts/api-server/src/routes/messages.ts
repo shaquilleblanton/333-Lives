@@ -5,8 +5,10 @@ import { db } from "@workspace/db";
 import { messagesTable, insertMessageSchema } from "@workspace/db/schema";
 import { eq, and } from "drizzle-orm";
 import { ObjectStorageService } from "../lib/objectStorage";
+import { messageDateReached } from "../lib/date";
+import type { Request } from "express";
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 const objectStorageService = new ObjectStorageService();
 
 type MessageRow = typeof messagesTable.$inferSelect;
@@ -57,8 +59,8 @@ function verifyPasscode(passcode: string, stored: string): boolean {
 // never leaves the server unless the message is fully unlocked: the unlock date
 // has passed AND there is no passcode protecting it. Passcode-protected messages
 // are revealed only through POST /messages/:id/unlock.
-function present(m: MessageRow, now: Date) {
-  const dateReached = new Date(m.unlockDate) <= now;
+function present(m: MessageRow, req: Request) {
+  const dateReached = messageDateReached(new Date(m.unlockDate), req);
   const hasPasscode = !!m.passcodeHash;
   const isUnlocked = dateReached && !hasPasscode;
   const { passcodeHash: _passcodeHash, content, audioUrl, ...rest } = m;
@@ -79,7 +81,7 @@ router.get("/messages", async (req, res) => {
   const now = new Date();
   const result = rows
     .filter((m) => !type || m.type === type)
-    .map((m) => present(m, now));
+    .map((m) => present(m, req));
   return res.json(result);
 });
 
@@ -109,7 +111,7 @@ router.post("/messages", async (req, res) => {
   }
 
   const inserted = await db.insert(messagesTable).values(values).returning();
-  return res.status(201).json(present(inserted[0], new Date()));
+  return res.status(201).json(present(inserted[0], req));
 });
 
 router.get("/messages/:id", async (req, res) => {
@@ -121,7 +123,7 @@ router.get("/messages/:id", async (req, res) => {
     .where(and(eq(messagesTable.id, id), eq(messagesTable.userId, getUserId(req))))
     .limit(1);
   if (rows.length === 0) return res.status(404).json({ error: "Message not found" });
-  return res.json(present(rows[0], new Date()));
+  return res.json(present(rows[0], req));
 });
 
 // Reveal the content of a sealed message. Requires the unlock date to have
@@ -138,7 +140,7 @@ router.post("/messages/:id/unlock", async (req, res) => {
   if (rows.length === 0) return res.status(404).json({ error: "Message not found" });
 
   const m = rows[0];
-  if (new Date(m.unlockDate) > new Date()) {
+  if (!messageDateReached(new Date(m.unlockDate), req)) {
     return res.status(403).json({ error: "This message is still sealed until its unlock date." });
   }
   if (m.passcodeHash) {
@@ -175,7 +177,7 @@ router.delete("/messages/:id", async (req, res) => {
   const existing = await db.select({ audioUrl: messagesTable.audioUrl }).from(messagesTable)
     .where(and(eq(messagesTable.id, id), eq(messagesTable.userId, getUserId(req)))).limit(1);
   await db.delete(messagesTable).where(and(eq(messagesTable.id, id), eq(messagesTable.userId, getUserId(req))));
-  if (existing[0]?.audioUrl) objectStorageService.deleteObjectEntityFile(existing[0].audioUrl)
+  if (existing[0]?.audioUrl) objectStorageService.deleteObjectEntityFile(existing[0].audioUrl, getUserId(req))
     .catch((err) => req.log.warn({ err }, "Message audio cleanup failed"));
   return res.json({ success: true });
 });

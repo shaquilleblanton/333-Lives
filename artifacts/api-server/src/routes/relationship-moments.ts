@@ -9,7 +9,7 @@ import {
 } from "@workspace/db/schema";
 import { eq, and, desc } from "drizzle-orm";
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 router.get("/people/:personId/moments", async (req, res) => {
   const personId = parseIntParam(req.params.personId, "personId");

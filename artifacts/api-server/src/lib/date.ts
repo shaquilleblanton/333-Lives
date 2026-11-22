@@ -118,3 +118,15 @@ export function getLocalDayRange(req?: Request): { startOfDay: Date; endOfDay: D
   const endOfDay = zonedWallTimeToUtc(year, month, day, 23, 59, 59, 999, timeZone);
   return { startOfDay, endOfDay };
 }
+
+export function getLocalYearRange(req: Request, year: number) {
+  const tz = getTimezone(req);
+  return {
+    start: zonedWallTimeToUtc(year, 1, 1, 0, 0, 0, 0, tz),
+    end: zonedWallTimeToUtc(year, 12, 31, 23, 59, 59, 999, tz),
+  };
+}
+/** Legacy timestamp column carries a calendar date; its old clock time is ignored. */
+export function messageDateReached(unlockDate: Date, req: Request): boolean {
+  return unlockDate.toISOString().slice(0, 10) <= getTodayDate(req);
+}

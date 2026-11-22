@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, boolean, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, boolean, timestamp, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
@@ -14,7 +14,7 @@ export const memoryCollectionsTable = pgTable("memory_collections", {
   isInMemory: boolean("is_in_memory").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
-});
+}, t => [index("memory_collections_user_idx").on(t.userId)]);
 
 export const collectionItemsTable = pgTable("collection_items", {
   id: serial("id").primaryKey(),
@@ -24,7 +24,7 @@ export const collectionItemsTable = pgTable("collection_items", {
   caption: text("caption"),
   sortOrder: integer("sort_order").notNull().default(0),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}, t => [index("collection_items_parent_idx").on(t.collectionId)]);
 
 export const insertMemoryCollectionSchema = createInsertSchema(memoryCollectionsTable).omit({ id: true, createdAt: true, updatedAt: true });
 export type InsertMemoryCollection = z.infer<typeof insertMemoryCollectionSchema>;

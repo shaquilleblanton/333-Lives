@@ -6,7 +6,7 @@ import { voiceMemosTable } from "@workspace/db/schema";
 import { and, desc, eq } from "drizzle-orm";
 import { ObjectStorageService, ObjectNotFoundError } from "../lib/objectStorage";
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 const objectStorageService = new ObjectStorageService();
 
 function present(memo: typeof voiceMemosTable.$inferSelect) {
@@ -114,8 +114,7 @@ router.delete("/voice-memos/:id", async (req, res) => {
 
   // Best-effort cleanup of the stored audio; the DB row is already gone.
   try {
-    const file = await objectStorageService.getObjectEntityFile(memo.objectPath);
-    await file.delete();
+    await objectStorageService.deleteObjectEntityFile(memo.objectPath, getUserId(req));
   } catch (err) {
     if (!(err instanceof ObjectNotFoundError)) {
       req.log.warn({ err }, "Voice memo audio cleanup failed");

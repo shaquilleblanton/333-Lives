@@ -939,6 +939,23 @@ paths:
                 $ref: "#/components/schemas/SuccessResponse"
 
   /habits/{id}/checkin:
+    delete:
+      operationId: undoHabitCheckin
+      tags: [habits]
+      summary: Undo only today's habit check-in
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated habit with recomputed streaks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Habit"
     post:
       operationId: checkInHabit
       tags: [habits]
@@ -2763,6 +2780,102 @@ paths:
               schema:
                 $ref: "#/components/schemas/SuccessResponse"
 
+  /pulse/blocks:
+    get:
+      operationId: getPulseBlocks
+      tags: [pulse]
+      responses:
+        "200":
+          description: Users blocked by the caller
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    userId:
+                      type: integer
+                    createdAt:
+                      type: string
+                      format: date-time
+                  required: [userId, createdAt]
+  /pulse/blocks/{userId}:
+    parameters:
+      - in: path
+        name: userId
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: blockPulseUser
+      tags: [pulse]
+      responses:
+        "200":
+          description: User blocked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+    delete:
+      operationId: unblockPulseUser
+      tags: [pulse]
+      responses:
+        "200":
+          description: User unblocked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+  /pulse/posts/{id}/report:
+    post:
+      operationId: reportPulsePost
+      tags: [pulse]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 2000
+              required: [reason]
+      responses:
+        "201":
+          description: Report recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  success:
+                    type: boolean
+                required: [id, success]
+  /feedback/reports:
+    get:
+      operationId: getPulseReports
+      tags: [feedback]
+      responses:
+        "200":
+          description: Owner-only moderation reports; legacy reports remain in feedback
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
   /pulse/feed:
     get:
       tags: [pulse]
@@ -3910,6 +4023,10 @@ components:
     Goal:
       type: object
       properties:
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
         id:
           type: integer
         userId:
@@ -4397,6 +4514,21 @@ components:
     CommunityEvent:
       type: object
       properties:
+        ownResponse:
+          type: string
+          nullable: true
+        myResponse:
+          type: string
+          nullable: true
+        rsvpCounts:
+          type: object
+          properties:
+            confirmed:
+              type: integer
+            maybe:
+              type: integer
+            declined:
+              type: integer
         id:
           type: integer
         userId:
@@ -4510,7 +4642,7 @@ components:
       properties:
         status:
           type: string
-          enum: [confirmed, declined, pending]
+          enum: [confirmed, declined, pending, maybe]
       required: [status]
 
     UpcomingMessage:
@@ -5498,6 +5630,8 @@ components:
           type: object
           required: [journalEntries, moodBreakdown]
           properties:
+            wordCount:
+              type: integer
             journalEntries:
               type: integer
             moodBreakdown:

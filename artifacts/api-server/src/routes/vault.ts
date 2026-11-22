@@ -24,7 +24,7 @@ import {
 } from "../lib/familyInviteLifecycle";
 import { z } from "zod/v4";
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 const objectStorageService = new ObjectStorageService();
 
 // ── Helpers ───────────────────────────────────────────────────────────────────

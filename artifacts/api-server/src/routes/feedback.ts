@@ -1,5 +1,6 @@
 import { parseIntParam } from "../lib/params";
 import { Router } from "express";
+import { pulseReportsTable } from "@workspace/db/schema";
 import { getUserId, requireOwner } from "../middlewares/auth";
 import { db } from "@workspace/db";
 import {
@@ -10,7 +11,10 @@ import {
 } from "@workspace/db/schema";
 import { eq, desc } from "drizzle-orm";
 
-const router = Router();
+const router = Router({ caseSensitive: true });
+router.get("/feedback/reports", requireOwner, async (_req, res) => {
+  return res.json(await db.select().from(pulseReportsTable).orderBy(desc(pulseReportsTable.createdAt)));
+});
 
 // Strips the internal admin note from rows returned to regular users.
 function presentOwn(row: typeof feedbackTable.$inferSelect) {

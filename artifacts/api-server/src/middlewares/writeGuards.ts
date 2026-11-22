@@ -12,6 +12,9 @@ import { getUserId } from "./auth";
 import { HttpError, parseIntParam } from "../lib/params";
 import { ObjectStorageService } from "../lib/objectStorage";
 import type { MediaKind } from "../lib/mediaTypes";
+import { isDeepStrictEqual } from "node:util";
+import { getTodayDate } from "../lib/date";
+import { MediaAttachmentSchema } from "@workspace/db/schema";
 
 const storage = new ObjectStorageService();
 const editableRows = {
@@ -29,6 +32,7 @@ export const writeGuards: RequestHandler = async (req, res, next) => {
     if (!["POST", "PUT", "PATCH"].includes(req.method)) return next();
     const path = req.path.replace(/\/+$/, "");
     const userId = getUserId(req);
+    if (/^\/intentions\/[^/]+$/.test(path) && res.locals.previousRow?.date < getTodayDate(req)) throw new HttpError(409, "Past days are read-only. Set an intention for today instead.");
     // A legacy full-row edit containing only stripped fields is a successful
     // no-op, not an empty SQL UPDATE (which Drizzle rejects).
     if (["PUT", "PATCH"].includes(req.method) && Object.keys(req.body ?? {}).length === 0) {
@@ -41,10 +45,14 @@ export const writeGuards: RequestHandler = async (req, res, next) => {
       const table = editableRows[parts[0] as keyof typeof editableRows];
       // These handlers already make safe metadata-only writes and preserve
       // custom response presenters (workout blocks / calendar privacy).
-      if (table && parts.length === 2 && !["workouts", "community"].includes(parts[0])) {
+      if (table && parts.length === 2 && !["workouts", "community", "habits"].includes(parts[0])) {
         const id = parseIntParam(parts[1]);
         const [row] = await db.select().from(table).where(and(eq(table.id, id), eq(table.userId, userId))).limit(1);
         if (!row) throw new HttpError(404, "Item not found");
+        if (parts[0] === "voice-memos") {
+          const memo = row as typeof voiceMemosTable.$inferSelect;
+          res.json({ id: memo.id, title: memo.title, objectPath: memo.objectPath, durationSeconds: memo.durationSeconds, recordedAt: memo.recordedAt.toISOString() }); return;
+        }
         res.json(row); return;
       }
     }
@@ -76,11 +84,15 @@ export const writeGuards: RequestHandler = async (req, res, next) => {
           req.body[field], userId, undefined, kind,
         );
       }
-      if (/^\/life-events(?:\/[^/]+)?$/.test(path) && Array.isArray(req.body?.mediaUrls)) {
+      if (/^\/life-events(?:\/[^/]+)?$/.test(path) && Object.hasOwn(req.body ?? {}, "mediaUrls")) {
+        if (!Array.isArray(req.body.mediaUrls)) throw new Error("Invalid attachments");
         if (req.body.mediaUrls.length > 10) throw new Error("Too many attachments");
         for (const media of req.body.mediaUrls) {
-          if (!media || !["photo", "voice"].includes(media.type)) throw new Error("Unsupported attachment type");
-          media.objectPath = await storage.associateObjectEntity(media.objectPath, userId, undefined, media.type === "voice" ? "audio" : "image");
+          const stored = (res.locals.previousRow?.mediaUrls ?? []) as unknown[];
+          if (stored.some(old => isDeepStrictEqual(old, media))) continue;
+          if (!MediaAttachmentSchema.safeParse(media).success) throw new Error("Invalid attachment");
+          if (!media || !["photo", "voice", "doc"].includes(media.type)) throw new Error("Unsupported attachment type");
+          media.objectPath = await storage.associateObjectEntity(media.objectPath, userId, undefined, media.type === "voice" ? "audio" : media.type === "doc" ? "document" : "image");
         }
       }
     } catch { throw new HttpError(400, "Uploaded media is invalid, unsupported, or belongs to another user"); }

@@ -60,3 +60,21 @@ export function createUserRateLimit(max = 300, windowMs = 60_000): RequestHandle
     next();
   };
 }
+
+/** Socket address only: never trust a caller-supplied X-Forwarded-For. */
+export function createSignedOutRateLimit(max = 60, windowMs = 60_000): RequestHandler {
+  const buckets = new Map<string, { count: number; until: number }>();
+  return (req, res, next) => {
+    if (getAuth(req)?.userId || req.path === "/healthz") return next();
+    const key = req.socket.remoteAddress ?? "unknown";
+    const now = Date.now();
+    if (buckets.size > 1000) for (const [ip, b] of buckets) if (b.until <= now) buckets.delete(ip);
+    let b = buckets.get(key);
+    if (!b || b.until <= now) buckets.set(key, b = { count: 0, until: now + windowMs });
+    if (++b.count > max) {
+      res.set("Retry-After", String(Math.max(1, Math.ceil((b.until - now) / 1000))));
+      res.status(429).json({ error: "Too many requests. Please wait a minute and try again." }); return;
+    }
+    next();
+  };
+}

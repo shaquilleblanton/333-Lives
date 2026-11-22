@@ -27,7 +27,7 @@ import {
 } from "@workspace/db/schema";
 import { eq, sql } from "drizzle-orm";
 
-const router: IRouter = Router();
+const router: IRouter = Router({ caseSensitive: true });
 const objectStorageService = new ObjectStorageService();
 
 async function hasObjectReference(objectPath: string): Promise<boolean> {

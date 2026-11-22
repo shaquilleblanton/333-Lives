@@ -10,18 +10,8 @@ import {
 import { eq, and, desc } from "drizzle-orm";
 import { ObjectStorageService } from "../lib/objectStorage";
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 const objectStorageService = new ObjectStorageService();
-
-async function bindMediaAcl(
-  mediaUrls: { objectPath: string }[],
-  userId: string,
-  log: typeof router.use extends (...args: any[]) => any ? any : never,
-) {
-  for (const media of mediaUrls) {
-    await objectStorageService.associateObjectEntity(media.objectPath, Number(userId));
-  }
-}
 
 router.get("/life-events", async (req, res) => {
   const rows = await db
@@ -36,16 +26,6 @@ router.post("/life-events", async (req, res) => {
   const parsed = createLifeEventSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
 
-  const media = parsed.data.mediaUrls ?? [];
-  if (media.length > 0) {
-    try {
-      await bindMediaAcl(media, String(getUserId(req)), req.log);
-    } catch (err) {
-      req.log.error({ err }, "Life event media ACL set failed");
-      return res.status(400).json({ error: "One or more media files not found — please re-upload" });
-    }
-  }
-
   const [row] = await db
     .insert(lifeEventsTable)
     .values({ ...parsed.data, userId: getUserId(req) })
@@ -57,28 +37,20 @@ router.put("/life-events/:id", async (req, res) => {
   const id = parseIntParam(req.params.id, "id");
   if (!Number.isFinite(id)) return res.status(400).json({ error: "Invalid id" });
 
-  const parsed = updateLifeEventSchema.safeParse(req.body);
+  // writeGuards checks new media only; historical entries are preserved verbatim.
+  const { mediaUrls, ...fields } = req.body;
+  const parsed = updateLifeEventSchema.omit({ mediaUrls: true }).safeParse(fields);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
 
   const before = await db.select({ mediaUrls: lifeEventsTable.mediaUrls }).from(lifeEventsTable).where(and(eq(lifeEventsTable.id, id), eq(lifeEventsTable.userId, getUserId(req)))).limit(1);
-  const media = parsed.data.mediaUrls ?? [];
-  if (media.length > 0) {
-    try {
-      await bindMediaAcl(media, String(getUserId(req)), req.log);
-    } catch (err) {
-      req.log.error({ err }, "Life event media ACL set failed");
-      return res.status(400).json({ error: "One or more media files not found — please re-upload" });
-    }
-  }
-
   const [row] = await db
     .update(lifeEventsTable)
-    .set({ ...parsed.data, updatedAt: new Date() })
+    .set({ ...parsed.data, ...(mediaUrls !== undefined ? { mediaUrls } : {}), updatedAt: new Date() })
     .where(and(eq(lifeEventsTable.id, id), eq(lifeEventsTable.userId, getUserId(req))))
     .returning();
   if (!row) return res.status(404).json({ error: "Life event not found" });
   const retained = new Set((row.mediaUrls ?? []).map((m) => m.objectPath));
-  for (const old of before[0]?.mediaUrls ?? []) if (!retained.has(old.objectPath)) objectStorageService.deleteObjectEntityFile(old.objectPath).catch((err) => req.log.warn({ err }, "Life event media cleanup failed"));
+  for (const old of before[0]?.mediaUrls ?? []) if (!retained.has(old.objectPath)) objectStorageService.deleteObjectEntityFile(old.objectPath, getUserId(req)).catch((err) => req.log.warn({ err }, "Life event media cleanup failed"));
   return res.json(row);
 });
 
@@ -91,7 +63,7 @@ router.delete("/life-events/:id", async (req, res) => {
     .where(and(eq(lifeEventsTable.id, id), eq(lifeEventsTable.userId, getUserId(req))))
     .returning();
   if (!row) return res.status(404).json({ error: "Life event not found" });
-  for (const media of row.mediaUrls ?? []) objectStorageService.deleteObjectEntityFile(media.objectPath).catch((err) => req.log.warn({ err }, "Life event media cleanup failed"));
+  for (const media of row.mediaUrls ?? []) objectStorageService.deleteObjectEntityFile(media.objectPath, getUserId(req)).catch((err) => req.log.warn({ err }, "Life event media cleanup failed"));
   return res.json({ success: true });
 });
 

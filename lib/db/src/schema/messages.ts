@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, boolean, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, boolean, timestamp, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
@@ -15,7 +15,7 @@ export const messagesTable = pgTable("messages", {
   passcodeHash: text("passcode_hash"),
   recipientName: text("recipient_name"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}, t => [index("messages_user_idx").on(t.userId)]);
 
 export const insertMessageSchema = createInsertSchema(messagesTable).omit({
   id: true,

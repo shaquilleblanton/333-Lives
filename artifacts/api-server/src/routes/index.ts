@@ -32,7 +32,7 @@ import reviewRouter from "./review";
 import adminRouter from "./admin";
 import anthropicRouter from "./anthropic";
 
-const router: IRouter = Router();
+const router: IRouter = Router({ caseSensitive: true });
 
 // Public routes: health checks and storage (which handles its own auth
 // per-route so public assets stay public).

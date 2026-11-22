@@ -12,7 +12,7 @@ import {
 } from "@workspace/db/schema";
 import { eq, and, desc } from "drizzle-orm";
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 router.get("/family-members", async (req, res) => {
   const rows = await db

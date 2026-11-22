@@ -19,3 +19,4 @@
 - [Upload cleanup safety](upload-cleanup-safety.md) — owner ACL does not prove an upload is unassociated; cleanup must account for every media reference
 - [Store screenshot presentation](store-screenshot-presentation.md) — user requires interface-only shots without phone status indicators.
 - [API compatibility](api-compatibility.md) — security changes must preserve installed TestFlight/web clients; silently strip forbidden write fields.
+- [Cleanup audit journal](cleanup-journal.md) — integrity repair archives every affected original in one schema-defined table; dry runs report counts without writes.

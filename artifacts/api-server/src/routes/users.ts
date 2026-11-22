@@ -7,6 +7,7 @@ import {
 import { db } from "@workspace/db";
 import {
   accountDeletionsTable,
+  cleanupArchiveTable,
   collectionItemsTable,
   familyMembersTable,
   legacyLettersTable,
@@ -21,11 +22,11 @@ import {
   vaultItemsTable,
   voiceMemosTable,
 } from "@workspace/db/schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { clerkClient } from "@clerk/express";
 import { ObjectStorageService } from "../lib/objectStorage";
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 const objectStorage = new ObjectStorageService();
 
 type AccountMedia = {
@@ -206,6 +207,11 @@ router.delete("/users/me", async (req, res) => {
   try {
     media = await collectAccountMedia(user.id, user.avatarUrl);
     await db.transaction(async (tx) => {
+      // The cleanup journal must not outlive an account's erasure.
+      await tx.delete(cleanupArchiveTable).where(sql`
+        ${cleanupArchiveTable.originalRow}->>'user_id'=${String(user.id)}
+        or (${cleanupArchiveTable.sourceTable}='habit_checkins' and
+          ${cleanupArchiveTable.originalRow}->>'habit_id' in (select id::text from habits where user_id=${user.id}))`);
       await tx
         .insert(accountDeletionsTable)
         .values({ clerkId: clerkUserId, deletedUserId: user.id })

@@ -2,7 +2,7 @@ import { Router } from "express";
 import { requireOwner } from "../middlewares/auth";
 import { purgeCloudflareCache } from "../lib/cloudflareCachePurge";
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 
 /**
  * POST /admin/purge-cache
@@ -18,8 +18,7 @@ router.post("/admin/purge-cache", requireOwner, async (req, res) => {
     return res.json({ success: true });
   } catch (error) {
     req.log.error({ err: error }, "Cloudflare cache purge failed via admin endpoint");
-    const message = error instanceof Error ? error.message : "Unknown error";
-    return res.status(502).json({ success: false, error: message });
+    return res.status(502).json({ success: false, error: "Something went wrong. Please try again." });
   }
 });
 

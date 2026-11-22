@@ -12,12 +12,15 @@ import {
 import router from "./routes";
 import { logger } from "./lib/logger";
 import { globalErrorHandler } from "./middlewares/errorHandler";
-import { allowOrigin, clerkSecurityOptions, createUserRateLimit, enforceAuthorizedParty } from "./middlewares/security";
+import { allowOrigin, clerkSecurityOptions, createUserRateLimit, createSignedOutRateLimit, enforceAuthorizedParty } from "./middlewares/security";
+import { requireAuth } from "./middlewares/auth";
 // asyncHandler (lib/asyncHandler.ts) is available for wrapping async route
 // handlers that need explicit error forwarding. Express 5 propagates async
 // rejections natively, so the global error handler below covers all routes.
 
 const app: Express = express();
+app.set("case sensitive routing", true);
+app.set("trust proxy", false);
 
 app.use(
   pinoHttp({
@@ -55,14 +58,24 @@ app.use(
 );
 app.use(enforceAuthorizedParty);
 app.use("/api", createUserRateLimit());
+app.use("/api", createSignedOutRateLimit());
 
 // Never read a vault upload before requireAuth in the API router. Skip both
 // generic parsers even for application/json binary uploads.
-const jsonParser = express.json({ limit: "1mb" });
-const formParser = express.urlencoded({ extended: true, limit: "1mb" });
-app.use((req, res, next) => {
-  if (/^\/api\/vault\/[^/]+\/upload\/?$/.test(req.path)) return next();
-  jsonParser(req, res, (err) => err ? next(err) : formParser(req, res, next));
+const jsonParser = express.json({ limit: "100kb" });
+const formParser = express.urlencoded({ extended: true, limit: "100kb" });
+const longJsonParser = express.json({ limit: "1mb" });
+const longFormParser = express.urlencoded({ extended: true, limit: "1mb" });
+app.use("/api", (req, res, next) => {
+  if (req.method === "GET" && (req.path === "/healthz" || req.path.startsWith("/storage/public-objects/"))) return next();
+  return requireAuth(req, res, (err?: unknown) => {
+    if (err) return next(err);
+    if (/^\/vault\/[^/]+\/upload\/?$/.test(req.path)) return next();
+    if (/^\/(?:journal|legacy-letters|story-answers|vault)(?:\/|$)/.test(req.path)) {
+      longJsonParser(req, res, error => error ? next(error) : longFormParser(req, res, next)); return;
+    }
+    jsonParser(req, res, (error) => error ? next(error) : formParser(req, res, next));
+  });
 });
 
 // Development-only observability check. It is intentionally unavailable in

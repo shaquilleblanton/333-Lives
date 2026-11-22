@@ -14,3 +14,12 @@ native clients cannot be updated along with an unpublished server change.
 editable fields. Test legacy full-row payloads and existing browser upload formats,
 not only new minimal clients. Clearly disclose any intentional media restriction
 or compatibility exception for review before publishing.
+
+Life Timeline deliberately supports approximate `YYYY` and `YYYY-MM` dates as
+well as complete dates, and its attachment picker offers “Photo or Document.”
+
+**Why:** The user identified these existing app promises when correcting
+overly broad date and image-only security rules.
+
+**How to apply:** Preserve timeline-specific partial-date and document support;
+do not impose full-date-only or photo-only policies intended for other routes.
