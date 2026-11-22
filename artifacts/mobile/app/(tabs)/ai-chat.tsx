@@ -29,6 +29,8 @@ import * as Haptics from "expo-haptics";
 import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
 import { streamMessage } from "@/utils/aiStream";
+import { AiConsentCard, useAiAccess } from "@/components/AiConsentCard";
+import { aiErrorMessage } from "@/utils/aiErrors";
 
 const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
 const WEB_BOTTOM_INSET = Platform.OS === "web" ? 100 : 0;
@@ -181,6 +183,7 @@ function ChatThread({
   onBack: () => void;
   getToken: () => Promise<string | null>;
 }) {
+  const ai = useAiAccess();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
@@ -213,7 +216,7 @@ function ChatThread({
 
   async function handleSend() {
     const text = input.trim();
-    if (!text || streaming) return;
+    if (!text || streaming || !ai.allowed) return;
     setInput("");
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 
@@ -241,7 +244,7 @@ function ChatThread({
       });
     } catch (err) {
       console.warn("AI chat send failed:", err);
-      Alert.alert("Error", "Couldn't send message. Please try again.");
+      Alert.alert("Message not sent", aiErrorMessage(err, "chat"));
       setLocalMessages((prev) => prev.filter((m) => m.id !== userMsg.id));
     } finally {
       setStreaming(false);
@@ -321,7 +324,12 @@ function ChatThread({
         )}
       </ScrollView>
 
-      {/* Input */}
+      {/* Input (reading history stays available without consent) */}
+      {!ai.isLoading && !ai.allowed ? (
+        <View style={{ padding: 16, paddingBottom: insets.bottom + WEB_BOTTOM_INSET + 12 }}>
+          <AiConsentCard disabled={ai.disabled} />
+        </View>
+      ) : (
       <View
         style={[
           s.inputRow,
@@ -356,6 +364,7 @@ function ChatThread({
           )}
         </Pressable>
       </View>
+      )}
     </KeyboardAvoidingView>
   );
 }
@@ -374,14 +383,33 @@ function NewConvSheet({
   const qc = useQueryClient();
   const createConv = useCreateAnthropicConversation();
   const [title, setTitle] = useState("");
+  const ai = useAiAccess();
 
   async function handleCreate() {
+    if (!ai.allowed) return;
     const t = title.trim() || "New chat";
-    const result = await createConv.mutateAsync({ data: { title: t } });
+    let result;
+    try {
+      result = await createConv.mutateAsync({ data: { title: t } });
+    } catch (err) {
+      Alert.alert("Couldn't start chat", aiErrorMessage(err, "chat"));
+      return;
+    }
     await qc.invalidateQueries({
       queryKey: getListAnthropicConversationsQueryKey(),
     });
     onCreated(result.id);
+  }
+
+  if (!ai.isLoading && !ai.allowed) {
+    return (
+      <View style={[s.sheet, { gap: 12 }]}>
+        <AiConsentCard disabled={ai.disabled} />
+        <Pressable onPress={onCancel} style={[s.sheetBtn, { borderColor: colors.border }]}>
+          <Text style={[s.sheetBtnText, { color: colors.mutedForeground }]}>Cancel</Text>
+        </Pressable>
+      </View>
+    );
   }
 
   return (

@@ -61,12 +61,12 @@ export function createUserRateLimit(max = 300, windowMs = 60_000): RequestHandle
   };
 }
 
-/** Socket address only: never trust a caller-supplied X-Forwarded-For. */
-export function createSignedOutRateLimit(max = 60, windowMs = 60_000): RequestHandler {
+/** Express derives req.ip using the single trusted Replit ingress hop. */
+export function createSignedOutRateLimit(max = 300, windowMs = 60_000): RequestHandler {
   const buckets = new Map<string, { count: number; until: number }>();
   return (req, res, next) => {
-    if (getAuth(req)?.userId || req.path === "/healthz") return next();
-    const key = req.socket.remoteAddress ?? "unknown";
+    if (getAuth(req)?.userId || req.path === "/healthz" || req.path.startsWith("/storage/public-objects/")) return next();
+    const key = req.ip ?? req.socket.remoteAddress ?? "unknown";
     const now = Date.now();
     if (buckets.size > 1000) for (const [ip, b] of buckets) if (b.until <= now) buckets.delete(ip);
     let b = buckets.get(key);

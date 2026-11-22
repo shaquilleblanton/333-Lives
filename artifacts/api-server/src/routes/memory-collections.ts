@@ -7,9 +7,11 @@ import {
   collectionItemsTable,
   insertMemoryCollectionSchema,
   insertCollectionItemSchema,
+  vaultItemsTable,
 } from "@workspace/db/schema";
 import { eq, and } from "drizzle-orm";
 import { z } from "zod/v4";
+import { hasFamilyAccess } from "../lib/circle-access";
 
 const router = Router({ caseSensitive: true });
 
@@ -79,11 +81,12 @@ router.get("/memory-collections/:id/items", async (req, res) => {
   if (coll.length === 0) return res.status(404).json({ error: "Collection not found" });
 
   const items = await db
-    .select()
+    .select({ item: collectionItemsTable, mimeType: vaultItemsTable.mimeType })
     .from(collectionItemsTable)
+    .leftJoin(vaultItemsTable, eq(vaultItemsTable.id, collectionItemsTable.vaultItemId))
     .where(eq(collectionItemsTable.collectionId, collectionId));
-  items.sort((a, b) => a.sortOrder - b.sortOrder);
-  return res.json(items);
+  items.sort((a, b) => a.item.sortOrder - b.item.sortOrder);
+  return res.json(items.map(r => ({ ...r.item, mediaContentType: r.mimeType })));
 });
 
 // POST /memory-collections/:id/items
@@ -96,7 +99,14 @@ router.post("/memory-collections/:id/items", async (req, res) => {
     .limit(1);
   if (coll.length === 0) return res.status(404).json({ error: "Collection not found" });
 
-  const parsed = insertCollectionItemSchema.safeParse({ ...req.body, collectionId });
+  let body = req.body;
+  if (body.vaultItemId != null) {
+    const id = z.number().int().positive().parse(body.vaultItemId);
+    const [item] = await db.select().from(vaultItemsTable).where(eq(vaultItemsTable.id, id)).limit(1);
+    if (!item?.fileUrl || (item.userId !== getUserId(req) && (item.visibility !== "family" || !(await hasFamilyAccess(getUserId(req), item.userId))))) return res.status(400).json({ error: "This Vault file is not available." });
+    body = { ...body, mediaUrl: `vault:${id}`, type: item.mimeType?.startsWith("audio/") ? "voice" : "photo" };
+  }
+  const parsed = insertCollectionItemSchema.safeParse({ ...body, collectionId });
   if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
   const inserted = await db.insert(collectionItemsTable).values(parsed.data).returning();
   return res.status(201).json(inserted[0]);

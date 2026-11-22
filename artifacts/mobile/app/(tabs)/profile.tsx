@@ -8,6 +8,9 @@ import {
   useDeleteMe,
   getGetMeQueryKey,
   getGetDashboardQueryKey,
+  getGetAiSettingsQueryKey,
+  useGetAiSettings,
+  useUpdateAiSettings,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
@@ -21,6 +24,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -31,6 +35,9 @@ import { fonts } from "@/constants/fonts";
 import { WEB_URLS } from "@/constants/links";
 import { THEMES, useTheme } from "@/contexts/ThemeContext";
 import { useColors } from "@/hooks/useColors";
+import { AI_CONSENT_COPY } from "@/components/AiConsentCard";
+import { clearAllLocalAppData } from "@/utils/accountCleanup";
+import { SignedImage } from "@/components/SignedImage";
 
 const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
 const WEB_BOTTOM_INSET = Platform.OS === "web" ? 100 : 0;
@@ -268,6 +275,8 @@ export default function ProfileScreen() {
   const { data: me, isLoading } = useGetMe();
   const updateMe = useUpdateMe();
   const deleteMe = useDeleteMe();
+  const { data: aiSettings } = useGetAiSettings();
+  const updateAi = useUpdateAiSettings();
   const [editOpen, setEditOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -292,6 +301,23 @@ export default function ProfileScreen() {
       qc.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
       setEditOpen(false);
     } catch { Alert.alert("Couldn't save", "Please try again."); }
+  }
+
+  // Turning on never silently consents: first enable requires the explicit consent copy.
+  function setAiEnabled(next: boolean) {
+    const onSuccess = (s: any) => qc.setQueryData(getGetAiSettingsQueryKey(), s);
+    const onError = () => Alert.alert("Couldn't update Coach", "Please try again.");
+    if (!next) { updateAi.mutate({ data: { enabled: false } }, { onSuccess, onError }); return; }
+    if (aiSettings?.consentAt) { updateAi.mutate({ data: { enabled: true } }, { onSuccess, onError }); return; }
+    const doConsent = () => updateAi.mutate({ data: { consent: true, enabled: true } }, { onSuccess, onError });
+    if (Platform.OS === "web") {
+      if (typeof window !== "undefined" && window.confirm(AI_CONSENT_COPY)) doConsent();
+      return;
+    }
+    Alert.alert("Turn on Coach", AI_CONSENT_COPY, [
+      { text: "Not now", style: "cancel" },
+      { text: "Turn on", onPress: doConsent },
+    ]);
   }
 
   async function handleViewAppTour() {
@@ -323,15 +349,27 @@ export default function ProfileScreen() {
 
   async function handleDeleteAccount() {
     try {
+      // Server first: nothing local is touched unless deletion is confirmed.
       await deleteMe.mutateAsync();
-      await AsyncStorage.removeItem("hasSeenOnboarding");
-      qc.clear();
-      setDeleteOpen(false);
-      await signOut();
     } catch {
       Alert.alert(
         "Couldn't delete account",
         "Your account is still signed in. Please try again shortly. If it continues to fail, contact support for help completing the request.",
+      );
+      return;
+    }
+    // Query cache is cleared inside, before signOut (which clears Clerk's tokens).
+    const cleanup = await clearAllLocalAppData(qc);
+    setDeleteOpen(false);
+    try {
+      await signOut();
+    } catch {
+      // Account is gone server-side; session is unusable either way.
+    }
+    if (!cleanup.ok) {
+      Alert.alert(
+        "Account deleted",
+        "Your account was deleted, but some files on this device couldn't be removed. Uninstalling the app removes them.",
       );
     }
   }
@@ -348,8 +386,15 @@ export default function ProfileScreen() {
           <ActivityIndicator color={colors.primary} style={{ marginBottom: 20 }} />
         ) : (
           <>
-            <View style={[styles.avatar, { backgroundColor: colors.primary + "26", borderColor: colors.primary + "50" }]}>
-              <Text style={[styles.avatarText, { color: colors.primary }]}>{initials}</Text>
+            <View style={[styles.avatar, { backgroundColor: colors.primary + "26", borderColor: colors.primary + "50", overflow: "hidden" }]}>
+              <SignedImage
+                testID="profile-avatar-image"
+                accessUrl={me?.avatarAccessUrl}
+                legacyPath={me?.avatarUrl}
+                mediaRef={me ? { resource: "avatar", id: me.id } : null}
+                style={{ width: "100%", height: "100%" }}
+                fallback={<Text style={[styles.avatarText, { color: colors.primary }]}>{initials}</Text>}
+              />
             </View>
             <Text style={[styles.name, { color: colors.foreground }]}>{displayName || "Your Profile"}</Text>
             {bio ? <Text style={[styles.bio, { color: colors.mutedForeground }]}>{bio}</Text> : null}
@@ -371,6 +416,34 @@ export default function ProfileScreen() {
           sub="Your year, wrapped"
           onPress={() => router.push("/review" as any)}
         />
+      </Section>
+
+      <Section title="PEOPLE">
+        <MenuItem
+          icon="link"
+          label="Chosen Family"
+          sub="Private groups, invites and connections"
+          testID="profile-circles"
+          onPress={() => router.push("/(tabs)/life/circles" as any)}
+        />
+      </Section>
+
+      <Section title="COACH">
+        <View style={[styles.aiRow, { borderColor: colors.border }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.aiLabel, { color: colors.foreground }]}>AI Coach</Text>
+            <Text style={[styles.aiSub, { color: colors.mutedForeground }]}>
+              {aiSettings?.consentAt ? "Uses Claude by Anthropic. Never sees your Vault, letters or recordings." : "Off until you agree to how it works."}
+            </Text>
+          </View>
+          <Switch
+            testID="switch-ai-enabled"
+            value={!!aiSettings?.enabled && !!aiSettings?.consentAt}
+            disabled={!aiSettings || updateAi.isPending}
+            onValueChange={setAiEnabled}
+            trackColor={{ true: colors.primary, false: colors.muted }}
+          />
+        </View>
       </Section>
 
       <Section title="ACCOUNT">
@@ -492,6 +565,9 @@ const styles = StyleSheet.create({
   cancelBtnText: { fontFamily: fonts.sub, fontSize: 14 },
   saveBtn: { borderRadius: 999, paddingVertical: 14, alignItems: "center" },
   saveBtnText: { fontFamily: fonts.subSemibold, fontSize: 15 },
+  aiRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
+  aiLabel: { fontFamily: fonts.bodyMedium, fontSize: 15 },
+  aiSub: { fontFamily: fonts.body, fontSize: 12, marginTop: 2, lineHeight: 17 },
   deleteCopy: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20 },
   deletePrompt: { fontFamily: fonts.bodyMedium, fontSize: 14, marginTop: 4 },
   deleteBtn: { backgroundColor: "#dc2626", borderRadius: 999, paddingVertical: 14, alignItems: "center" },

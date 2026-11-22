@@ -66,6 +66,7 @@ async function user(clerkId: string, name: string) {
 }
 
 beforeAll(async () => {
+  vi.stubEnv("VAULT_ENCRYPTION_KEY", Buffer.alloc(32, 13).toString("base64"));
   ownerId = await user("regression-owner", "Regression Owner");
   viewerId = await user("regression-viewer", "Regression Viewer");
   unrelatedId = await user("regression-unrelated", "Regression Unrelated");

@@ -24,7 +24,7 @@ async function fixtures(run: (client: PoolClient) => Promise<void>) {
 describe("backup-first cleanup transaction", () => {
   it("dry-run writes nothing, apply archives all changed originals, and a retry is empty", async () => fixtures(async client => {
     const dry = await cleanupIntegrity(client);
-    expect(dry.counts.intentions).toEqual({ archive: 2, remove: 1, update: 1 });
+    expect(dry.counts.intentions).toEqual({ archive: 2, remove: 0, update: 2 });
     expect((await client.query("SELECT * FROM cleanup_archive")).rows).toHaveLength(0);
     expect((await client.query("SELECT * FROM intentions")).rows).toHaveLength(3);
     const applied = await cleanupIntegrity(client, { dryRun: false, runId: "test-integrity-run" });
@@ -32,8 +32,8 @@ describe("backup-first cleanup transaction", () => {
     const archive = (await client.query("SELECT * FROM cleanup_archive")).rows;
     expect(archive).toHaveLength(5);
     expect(archive.every(r => r.cleanup_run_id === "test-integrity-run")).toBe(true);
-    expect(archive.find(r => r.reason === "moved_to_free_slot").original_row.order).toBe(8);
-    expect((await client.query('SELECT id,"order" FROM intentions ORDER BY id')).rows).toEqual([{ id: 2, order: 0 }, { id: 3, order: 1 }]);
+    expect(archive.filter(r => r.reason === "moved_to_free_slot").map(r => r.original_row.order)).toEqual([0, 8]);
+    expect((await client.query('SELECT id,"order" FROM intentions ORDER BY id')).rows).toEqual([{ id: 1, order: 1 }, { id: 2, order: 0 }, { id: 3, order: 2 }]);
     expect((await client.query("SELECT item1 FROM gratitude_entries")).rows[0].item1).toBe("Newer\n\nOlder");
     const retry = await cleanupIntegrity(client, { dryRun: false });
     expect(Object.values(retry.counts).every(c => c.archive === 0)).toBe(true);

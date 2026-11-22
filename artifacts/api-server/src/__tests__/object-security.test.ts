@@ -8,15 +8,26 @@ vi.mock("../lib/logger", () => ({ logger: { error: vi.fn(), warn: vi.fn() } }));
 
 afterEach(() => vi.restoreAllMocks());
 
-function file(owner: string | undefined, contentType = "image/jpeg") {
+function file(owner: string | undefined, contentType = "image/jpeg", size = 10) {
   return {
     exists: vi.fn(async () => [true]),
-    getMetadata: vi.fn(async () => [{ contentType, metadata: owner ? { "custom:aclPolicy": JSON.stringify({ owner, visibility: "private" }) } : {} }]),
+    getMetadata: vi.fn(async () => [{ contentType, size, metadata: owner ? { "custom:aclPolicy": JSON.stringify({ owner, visibility: "private" }) } : {} }]),
     setMetadata: vi.fn(async () => {}),
     delete: vi.fn(async () => {}),
   };
 }
 describe("object claims and deletion guard", () => {
+  it("rejects and deletes a real oversized owned upload, but never a foreign one", async () => {
+    const service = new ObjectStorageService();
+    const oversized = file("1", "image/jpeg", 26 * 1024 * 1024);
+    vi.spyOn(service, "getObjectEntityFile").mockResolvedValue(oversized as never);
+    await expect(service.associateObjectEntity("/objects/uploads/1/oversized", 1)).rejects.toThrow("size limit");
+    expect(oversized.delete).toHaveBeenCalled();
+    const foreign = file("2", "image/jpeg", 26 * 1024 * 1024);
+    vi.mocked(service.getObjectEntityFile).mockResolvedValue(foreign as never);
+    await expect(service.associateObjectEntity("/objects/uploads/2/oversized", 1)).rejects.toThrow("another user");
+    expect(foreign.delete).not.toHaveBeenCalled();
+  });
   it("rejects a foreign-owner object even when its pathname is misleading", async () => {
     const service = new ObjectStorageService();
     const object = file("2");
@@ -62,7 +73,7 @@ describe("safe errors", () => {
     globalErrorHandler(error, { method: "GET", url: "/api/test" } as never, response as never, vi.fn());
     expect(response.status).toHaveBeenCalledWith(500);
     expect(response.json).toHaveBeenCalledWith({ error: "Something went wrong. Please try again." });
-    expect(Sentry.captureException).toHaveBeenCalledWith(error);
+    expect(Sentry.captureException).toHaveBeenCalledWith(error, expect.any(Function));
   });
   it("preserves 4xx validation messages and does not report them as server errors", () => {
     const response = { headersSent: false, status: vi.fn().mockReturnThis(), json: vi.fn() };

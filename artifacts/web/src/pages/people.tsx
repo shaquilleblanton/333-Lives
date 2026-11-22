@@ -36,6 +36,8 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { mediaSrc } from "@/lib/media";
+import { SignedImg } from "@/components/signed-media";
 
 type RelationshipFilter = "all" | "family" | "friend" | "partner" | "mentor" | "colleague" | "other" | "overdue";
 
@@ -65,7 +67,7 @@ function getInitials(name: string) {
 }
 
 function personPhotoSrc(path: string) {
-  return `/api/storage${path}`;
+  return mediaSrc(null, path);
 }
 
 function PersonAvatar({ person, size = "md" }: { person: Person; size?: "sm" | "md" | "lg" }) {
@@ -77,7 +79,7 @@ function PersonAvatar({ person, size = "md" }: { person: Person; size?: "sm" | "
   if (person.photoUrl) {
     return (
       <div className={`${sizeClass} rounded-full overflow-hidden border shrink-0 ${person.lostDate ? "border-primary/30" : "border-border"}`}>
-        <img src={personPhotoSrc(person.photoUrl)} alt={person.name} className="w-full h-full object-cover" />
+        <SignedImg accessUrl={person.photoAccessUrl} legacyPath={person.photoUrl} mediaRef={{ resource: "person", id: person.id }} alt={person.name} className="w-full h-full object-cover" />
       </div>
     );
   }
@@ -611,7 +613,7 @@ function PersonFormDialog({ open, onOpenChange, person }: { open: boolean; onOpe
   const queryClient = useQueryClient();
   const createPerson = useCreatePerson();
   const updatePerson = useUpdatePerson();
-  const { uploadFile } = useUpload();
+  const { uploadFile } = useUpload({ feature: "person" });
   const photoInputRef = useRef<HTMLInputElement>(null);
 
   const bd = parseBirthday(person?.birthday);

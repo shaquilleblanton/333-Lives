@@ -31,6 +31,10 @@ import memoryCollectionsRouter from "./memory-collections";
 import reviewRouter from "./review";
 import adminRouter from "./admin";
 import anthropicRouter from "./anthropic";
+import circlesRouter from "./circles";
+import mediaRouter from "./media";
+import { mediaResponses } from "../middlewares/media-responses";
+import { requireVaultKey } from "../lib/vaultCrypto";
 
 const router: IRouter = Router({ caseSensitive: true });
 
@@ -38,9 +42,21 @@ const router: IRouter = Router({ caseSensitive: true });
 // per-route so public assets stay public).
 router.use(healthRouter);
 router.use(storageRouter);
+router.use(mediaRouter);
 
 // Everything below is per-user data and requires a signed-in user.
 router.use(requireAuth);
+router.use(mediaResponses);
+router.use((req, res, next) => {
+  if (["POST", "PATCH"].includes(req.method) && /^\/vault(?:\/\d+(?:\/upload)?)?\/?$/.test(req.path)) {
+    try { requireVaultKey(); }
+    catch {
+      res.status(503).json({ code: "VAULT_NOT_CONFIGURED", error: "Vault encryption is not configured. Please contact support before saving." });
+      return;
+    }
+  }
+  next();
+});
 router.use(inputPolicy);
 router.use(writeGuards);
 router.use(usersRouter);
@@ -70,5 +86,6 @@ router.use(memoryCollectionsRouter);
 router.use(reviewRouter);
 router.use(adminRouter);
 router.use(anthropicRouter);
+router.use(circlesRouter);
 
 export default router;

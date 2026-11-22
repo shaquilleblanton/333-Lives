@@ -1,6 +1,10 @@
 import { Storage, File } from "@google-cloud/storage";
 import { Readable } from "stream";
 import { randomUUID } from "crypto";
+import { db, mediaUploadsTable } from "@workspace/db";
+import { and, eq } from "drizzle-orm";
+import { mediaSizeLimit } from "./upload-limits";
+import { HttpError } from "./params";
 import { isAllowedMediaType, mediaHeaders } from "./mediaTypes";
 import {
   ObjectAclPolicy,
@@ -88,6 +92,16 @@ export class ObjectStorageService {
     const [[data], [metadata]] = await Promise.all([file.download(), file.getMetadata()]);
     const originalContentType = (metadata?.metadata as Record<string, string> | undefined)?.originalContentType;
     return { data, originalContentType };
+  }
+
+  async getVaultFile(filePath: string, userId: number, itemId: number): Promise<File> {
+    this.assertVaultPath(filePath, userId, itemId);
+    const { bucketName, objectName } = parseObjectPath(filePath);
+    const file = objectStorageClient.bucket(bucketName).file(objectName);
+    const [exists] = await file.exists();
+    if (!exists) throw new ObjectNotFoundError();
+    const [metadata] = await file.getMetadata();
+    return metadata.generation ? objectStorageClient.bucket(bucketName).file(objectName, { generation: String(metadata.generation) }) : file;
   }
 
   /**
@@ -311,6 +325,14 @@ export class ObjectStorageService {
     if ((!normalized.startsWith(ownerPrefix) && !(await canClaimObject(file, String(userId)))) ||
         (policy && policy.owner !== String(userId))) {
       throw new Error("Object belongs to another user");
+    }
+    const actualSize = Number(metadata.size);
+    const [declaration] = await db.select().from(mediaUploadsTable).where(and(eq(mediaUploadsTable.objectPath, normalized), eq(mediaUploadsTable.userId, userId))).limit(1);
+    const maxSize = Math.min(mediaSizeLimit(String(metadata.contentType ?? "")), declaration?.maxSize ?? Infinity);
+    if (!Number.isSafeInteger(actualSize) || actualSize < 1) throw new Error("Unable to verify uploaded file size");
+    if (actualSize > maxSize) {
+      await file.delete({ ignoreNotFound: true });
+      throw new HttpError(413, "The uploaded file exceeds the size limit and has been removed.");
     }
     if (!policy || policy.owner === String(userId)) {
       await setObjectAclPolicy(file, { owner: String(userId), visibility: "private" });

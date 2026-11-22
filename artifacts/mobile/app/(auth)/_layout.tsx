@@ -1,6 +1,8 @@
 import { useAuth } from "@clerk/expo";
 import { Redirect, Stack } from "expo-router";
-import React from "react";
+import React, { useEffect, useState } from "react";
+
+import { postAuthHref, takePendingInvite } from "@/utils/inviteToken";
 import { ActivityIndicator, View } from "react-native";
 
 import { useColors } from "@/hooks/useColors";
@@ -8,6 +10,14 @@ import { useColors } from "@/hooks/useColors";
 export default function AuthLayout() {
   const { isLoaded, isSignedIn } = useAuth();
   const colors = useColors();
+  // Resume an invite that was opened while signed out.
+  const [pending, setPending] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!isSignedIn) return;
+    let live = true;
+    takePendingInvite().then((t) => { if (live) setPending(t); });
+    return () => { live = false; };
+  }, [isSignedIn]);
 
   // Show a spinner instead of a blank screen while Clerk initialises.
   if (!isLoaded) {
@@ -19,7 +29,8 @@ export default function AuthLayout() {
   }
 
   if (isSignedIn) {
-    return <Redirect href="/(tabs)" />;
+    if (pending === undefined) return <View style={{ flex: 1, backgroundColor: colors.background }} />;
+    return <Redirect href={postAuthHref(pending) as any} />;
   }
 
   return (

@@ -12,17 +12,16 @@ import { Textarea } from "@/components/ui/textarea";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useLocation } from "wouter";
+import { SignedImg } from "@/components/signed-media";
+import { AiSettingsCard } from "@/components/ai-consent";
 
-function avatarSrc(path: string) {
-  return `/api/storage${path}`;
-}
 
 export default function Profile() {
   const { data: user, isLoading, isError, refetch } = useGetMe();
   const { signOut } = useClerk();
   const [, setLocation] = useLocation();
   const updateMe = useUpdateMe();
-  const { uploadFile } = useUpload();
+  const { uploadFile } = useUpload({ feature: "avatar" });
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -123,6 +122,8 @@ export default function Profile() {
         </Button>
       </header>
 
+      <AiSettingsCard />
+
       <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarSelected} />
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
@@ -130,8 +131,8 @@ export default function Profile() {
           <div className="bg-card/40 border border-border/50 p-6 rounded-2xl text-center backdrop-blur-sm relative">
             <div className="relative w-24 h-24 mx-auto mb-4">
               <div className="w-24 h-24 bg-primary/10 border border-primary/30 rounded-full flex items-center justify-center text-primary overflow-hidden">
-                {user.avatarUrl ? (
-                  <img src={avatarSrc(user.avatarUrl)} alt={user.name} className="w-full h-full object-cover" />
+                {user.avatarUrl || user.avatarAccessUrl ? (
+                  <SignedImg accessUrl={user.avatarAccessUrl} legacyPath={user.avatarUrl} mediaRef={{ resource: "avatar", id: user.id }} alt={user.name} className="w-full h-full object-cover" fallback={<UserIcon className="w-10 h-10" />} />
                 ) : (
                   <UserIcon className="w-10 h-10" />
                 )}

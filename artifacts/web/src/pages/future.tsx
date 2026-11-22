@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
+import { literalDate } from "@/lib/media";
 
 export default function Future() {
   const { data: messages, isLoading, isError, refetch } = useGetMessages();
@@ -199,7 +200,8 @@ function MessageFormDialog({ open, onOpenChange, initialRecipient }: { open: boo
           recipientName: formData.recipientName || undefined,
           type: formData.type,
           content: formData.content || undefined,
-          unlockDate: new Date(formData.unlockDate).toISOString(),
+          // Literal calendar day so UTC+14 users don't land on the wrong date.
+          unlockDate: literalDate(formData.unlockDate) ?? formData.unlockDate,
           passcode: formData.passcode.trim() || undefined,
         },
       },

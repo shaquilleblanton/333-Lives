@@ -3,6 +3,7 @@ import { Router } from "express";
 import { Readable } from "node:stream";
 import { getUserId, requireOwner } from "../middlewares/auth";
 import { db } from "@workspace/db";
+import { mediaAccess } from "../lib/media-access";
 import {
   pulsePostsTable,
   pulseReactionsTable,
@@ -76,6 +77,7 @@ async function buildFeedResponse(
   posts: (typeof pulsePostsTable.$inferSelect)[],
   currentUserId: number,
   authorMap: Map<number, string>,
+  avatars: Map<number, string | null> = new Map(),
 ) {
   if (posts.length === 0) return [];
 
@@ -113,6 +115,8 @@ async function buildFeedResponse(
       id: post.id,
       userId: post.userId,
       authorName: authorMap.get(post.userId) ?? "Unknown",
+      authorAvatarAccessUrl: avatars.get(post.userId)?.startsWith("/objects/")
+        ? mediaAccess({ resource: "avatar", id: post.userId }, currentUserId).url : avatars.get(post.userId) ?? null,
       isOwn: post.userId === currentUserId,
       content: post.content,
       // mediaUrl is a circle-checked proxy path, never a raw storage path.
@@ -205,15 +209,17 @@ router.get("/pulse/feed", async (req, res) => {
 
   const allUserIds = [...new Set(posts.map((p) => p.userId))];
   let authorMap = new Map<number, string>();
+  const avatarMap = new Map<number, string | null>();
   if (allUserIds.length > 0) {
     const authors = await db
-      .select({ id: usersTable.id, name: usersTable.name })
+      .select({ id: usersTable.id, name: usersTable.name, avatarUrl: usersTable.avatarUrl })
       .from(usersTable)
       .where(inArray(usersTable.id, allUserIds));
     for (const a of authors) authorMap.set(a.id, a.name);
+    for (const a of authors) avatarMap.set(a.id, a.avatarUrl);
   }
 
-  const result = await buildFeedResponse(posts, currentUserId, authorMap);
+  const result = await buildFeedResponse(posts, currentUserId, authorMap, avatarMap);
   return res.json(result);
 });
 

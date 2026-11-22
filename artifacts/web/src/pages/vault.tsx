@@ -22,6 +22,7 @@ import {
   getGetVaultFamilyInvitesQueryKey,
 } from "@workspace/api-client-react";
 import type { VaultItem, VaultContact, VaultFamilyItem, VaultFamilyMember } from "@workspace/api-client-react";
+import { signedMedia } from "@/lib/signed-media-core";
 import {
   Lock, Users, FileText, Image as ImageIcon, Book, Mic, Info, Plus, Pencil, Trash2,
   Loader2, ScrollText, Shield, Heart, Cpu, ClipboardList, ShieldCheck,
@@ -89,8 +90,12 @@ const CONTACT_TYPE_DESCRIPTIONS: Record<ContactType, string> = {
 };
 
 /** Download and open a vault file in the browser */
-async function downloadVaultFile(item: { id: number; name: string; mimeType?: string | null }) {
-  const resp = await fetch(`/api/vault/${item.id}/file`, { credentials: "include" });
+async function downloadVaultFile(item: { id: number; name: string; mimeType?: string | null; fileAccessUrl?: string | null }) {
+  // Fresh signed 1h URL (re-minted when stale; also authorizes family-shared items).
+  // Falls back to the cookie-authenticated endpoint, never a raw object URL.
+  const signed = await signedMedia.fresh(item.fileAccessUrl, undefined, { resource: "vault", id: item.id }, !item.fileAccessUrl);
+  let resp = signed ? await fetch(signed, { credentials: "include" }).catch(() => null) : null;
+  if (!resp || !resp.ok) resp = await fetch(`/api/vault/${item.id}/file`, { credentials: "include" });
   if (!resp.ok) throw new Error(`${resp.status} ${resp.statusText}`);
   const blob = await resp.blob();
   const url = URL.createObjectURL(blob);
@@ -290,7 +295,7 @@ export default function Vault() {
                 <ItemCard key={item.id} item={item}
                   onEdit={() => openEdit(item)}
                   onDelete={() => handleDelete(item.id)}
-                  onDownload={item.fileUrl ? () => handleDownload(item) : undefined}
+                  onDownload={item.fileUrl || item.fileAccessUrl ? () => handleDownload(item) : undefined}
                 />
               ))}
             </div>

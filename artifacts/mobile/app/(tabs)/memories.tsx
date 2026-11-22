@@ -42,12 +42,26 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
 import { ErrorRetryView } from "@/components/ErrorRetryView";
+import { legacyStorageUrl } from "@/utils/media";
+import { signedMedia } from "@/utils/signedMedia";
+import { SignedImage } from "@/components/SignedImage";
+import * as WebBrowser from "expo-web-browser";
 
 const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
 const WEB_BOTTOM_INSET = Platform.OS === "web" ? 100 : 0;
 
-function storageUrl(objectPath: string) {
-  return `https://${process.env.EXPO_PUBLIC_DOMAIN}/api/storage${objectPath}`;
+function coverPreviewUrl(c: MemoryCollection) {
+  return signedMedia.peek(c.coverAccessUrl, legacyStorageUrl(c.coverUrl), { resource: "collection", id: c.id }) ?? "";
+}
+
+type ItemKind = "image" | "audio" | "document";
+/** New mediaContentType wins; legacy items fall back to their photo/voice type. */
+function itemKind(item: { type: string; mediaContentType?: string | null }): ItemKind {
+  const ct = item.mediaContentType ?? "";
+  if (ct.startsWith("image/")) return "image";
+  if (ct.startsWith("audio/")) return "audio";
+  if (ct) return "document";
+  return item.type === "voice" ? "audio" : "image";
 }
 
 async function uploadFileFromUri(uri: string, contentType: string): Promise<string | null> {
@@ -55,7 +69,8 @@ async function uploadFileFromUri(uri: string, contentType: string): Promise<stri
     const name = uri.split("/").pop() ?? "file";
     const info = await FileSystem.getInfoAsync(uri);
     const size = info.exists && "size" in info ? (info.size ?? 0) : 0;
-    const resp = await requestUploadUrl({ name, size, contentType });
+    // feature/size/type let the server enforce per-feature limits (images 25MB, audio 50MB).
+    const resp = await requestUploadUrl({ name, size, contentType, feature: "memory" });
     const blob = await (await fetch(uri)).blob();
     const putResp = await fetch(resp.uploadURL, {
       method: "PUT",
@@ -161,7 +176,7 @@ export default function MemoriesScreen() {
               }
             >
               {item.coverUrl ? (
-                <Image source={{ uri: storageUrl(item.coverUrl) }} style={s.cardCover} />
+                <SignedImage accessUrl={item.coverAccessUrl} legacyPath={item.coverUrl} mediaRef={{ resource: "collection", id: item.id }} style={s.cardCover} />
               ) : (
                 <View style={[s.cardCoverPlaceholder, { backgroundColor: colors.muted }]}>
                   <Feather name="image" size={28} color={colors.mutedForeground} style={{ opacity: 0.4 }} />
@@ -268,8 +283,9 @@ function AlbumView({ collection, onBack }: { collection: MemoryCollection; onBac
   const handleAddFromVault = (vaultItem: VaultItem) => {
     if (!vaultItem.fileUrl) return;
     const type = vaultItem.category === "voice_note" ? "voice" : "photo";
+    // Server copies the file-backed Vault item by id; no URL is sent.
     createItem.mutate(
-      { id: collection.id, data: { mediaUrl: vaultItem.fileUrl, type, sortOrder: sorted.length } },
+      { id: collection.id, data: { vaultItemId: vaultItem.id, type, sortOrder: sorted.length } },
       {
         onSuccess: () => { invalidate(); setVaultPickerOpen(false); },
         onError: () => Alert.alert("Error", "Couldn't add Vault item."),
@@ -359,11 +375,11 @@ function AlbumView({ collection, onBack }: { collection: MemoryCollection; onBac
                 ])
               }
             >
-              {item.type === "photo" ? (
-                <Image source={{ uri: storageUrl(item.mediaUrl) }} style={s.photoImg} />
+              {itemKind(item) === "image" ? (
+                <SignedImage accessUrl={item.mediaAccessUrl} legacyPath={item.mediaUrl} mediaRef={{ resource: "collection-item", id: item.id }} style={s.photoImg} />
               ) : (
                 <View style={[s.voiceCell, { backgroundColor: colors.muted }]}>
-                  <Feather name="mic" size={22} color={colors.primary} />
+                  <Feather name={itemKind(item) === "audio" ? "mic" : "file-text"} size={22} color={colors.primary} />
                 </View>
               )}
               {item.caption ? (
@@ -390,18 +406,33 @@ function AlbumView({ collection, onBack }: { collection: MemoryCollection; onBac
           <Pressable style={s.lightboxClose} onPress={() => setLightboxItem(null)}>
             <Feather name="x" size={24} color="#fff" />
           </Pressable>
-          {lightboxItem?.type === "photo" ? (
-            <Image
-              source={{ uri: storageUrl(lightboxItem.mediaUrl) }}
+          {lightboxItem && itemKind(lightboxItem) === "image" ? (
+            <SignedImage
+              accessUrl={lightboxItem.mediaAccessUrl}
+              legacyPath={lightboxItem.mediaUrl}
+              mediaRef={{ resource: "collection-item", id: lightboxItem.id }}
               style={s.lightboxImg}
               resizeMode="contain"
             />
-          ) : (
+          ) : lightboxItem ? (
             <View style={s.lightboxVoice}>
-              <Feather name="mic" size={48} color="#fff" />
-              <Text style={{ color: "#fff", marginTop: 8, fontFamily: fonts.body }}>Voice Note</Text>
+              <Feather name={itemKind(lightboxItem) === "audio" ? "mic" : "file-text"} size={48} color="#fff" />
+              <Text style={{ color: "#fff", marginTop: 8, fontFamily: fonts.body }}>
+                {itemKind(lightboxItem) === "audio" ? "Voice Note" : "Document"}
+              </Text>
+              <Pressable
+                testID="button-open-collection-media"
+                onPress={async () => {
+                  const url = await signedMedia.fresh(lightboxItem.mediaAccessUrl, legacyStorageUrl(lightboxItem.mediaUrl), { resource: "collection-item", id: lightboxItem.id });
+                  if (!url) { Alert.alert("Couldn't open", "Please try again."); return; }
+                  WebBrowser.openBrowserAsync(url).catch(() => Alert.alert("Couldn't open", "Please try again."));
+                }}
+                style={{ marginTop: 14, borderWidth: 1, borderColor: "#ffffff66", borderRadius: 999, paddingHorizontal: 18, paddingVertical: 8 }}
+              >
+                <Text style={{ color: "#fff", fontFamily: fonts.sub }}>{itemKind(lightboxItem) === "audio" ? "Play" : "Open"}</Text>
+              </Pressable>
             </View>
-          )}
+          ) : null}
           {lightboxItem?.caption ? (
             <Text style={s.lightboxCaption}>{lightboxItem.caption}</Text>
           ) : null}
@@ -500,7 +531,7 @@ function VaultPickerModal({
                     style={[s.vaultThumb, { backgroundColor: colors.background, borderColor: colors.border }]}
                   >
                     {item.category === "photo" ? (
-                      <Image source={{ uri: storageUrl(item.fileUrl ?? "") }} style={{ width: "100%", aspectRatio: 1 }} resizeMode="cover" />
+                      <SignedImage accessUrl={item.fileAccessUrl} mediaRef={{ resource: "vault", id: item.id }} style={{ width: "100%", aspectRatio: 1 }} resizeMode="cover" fallback={<Feather name="image" size={22} color={colors.primary} style={{ alignSelf: "center", marginTop: 24 }} />} />
                     ) : (
                       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 8 }}>
                         <Feather
@@ -545,7 +576,7 @@ function CollectionFormModal({
   const [description, setDescription] = useState(editTarget?.description ?? "");
   const [isInMemory, setIsInMemory] = useState(editTarget?.isInMemory ?? false);
   const [coverUrl, setCoverUrl] = useState(editTarget?.coverUrl ?? "");
-  const [coverPreview, setCoverPreview] = useState(editTarget?.coverUrl ? storageUrl(editTarget.coverUrl) : "");
+  const [coverPreview, setCoverPreview] = useState(editTarget?.coverUrl ? coverPreviewUrl(editTarget) : "");
   const [coverUploading, setCoverUploading] = useState(false);
   const [personId, setPersonId] = useState<number | null>(editTarget?.personId ?? null);
   const [personPickerOpen, setPersonPickerOpen] = useState(false);
@@ -556,7 +587,7 @@ function CollectionFormModal({
       setDescription(editTarget?.description ?? "");
       setIsInMemory(editTarget?.isInMemory ?? false);
       setCoverUrl(editTarget?.coverUrl ?? "");
-      setCoverPreview(editTarget?.coverUrl ? storageUrl(editTarget.coverUrl) : "");
+      setCoverPreview(editTarget?.coverUrl ? coverPreviewUrl(editTarget) : "");
       setPersonId(editTarget?.personId ?? null);
     }
   }, [visible, editTarget]);

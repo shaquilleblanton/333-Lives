@@ -19,8 +19,16 @@ jest.mock("expo-linking", () => ({
 jest.mock("@clerk/expo", () => ({
   useClerk: () => ({ signOut: mockSignOut }),
 }));
+jest.mock("expo-secure-store", () => ({ deleteItemAsync: jest.fn(() => Promise.resolve()) }));
+jest.mock("expo-file-system/legacy", () => ({
+  cacheDirectory: "file:///c/",
+  documentDirectory: "file:///d/",
+  readDirectoryAsync: jest.fn(() => Promise.resolve(["doc.pdf"])),
+  deleteAsync: jest.fn(() => Promise.resolve()),
+}));
 jest.mock("@react-native-async-storage/async-storage", () => ({
   removeItem: jest.fn(() => Promise.resolve()),
+  clear: jest.fn(() => Promise.resolve()),
 }));
 jest.mock("@/contexts/ThemeContext", () => ({
   THEMES: [{ id: "charcoal", label: "Charcoal", preview: ["#191919", "#c9a439", "#8fa67a"] }],
@@ -91,11 +99,19 @@ describe("Profile account deletion", () => {
     await waitFor(() => expect(__getDeleteAccount()).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(mockSignOut).toHaveBeenCalledTimes(1));
     expect(clear).toHaveBeenCalledTimes(1);
+    const AsyncStorage = require("@react-native-async-storage/async-storage");
+    expect(AsyncStorage.clear).toHaveBeenCalledTimes(1);
+    // Query cache cleared before signOut.
+    expect(clear.mock.invocationCallOrder[0]).toBeLessThan(mockSignOut.mock.invocationCallOrder[0]);
   });
 
   it("keeps the session when account deletion fails", async () => {
     __getDeleteAccount().mockRejectedValueOnce(new Error("network"));
-    const { screen } = await renderScreen();
+    const AsyncStorage = require("@react-native-async-storage/async-storage");
+    const FS = require("expo-file-system/legacy");
+    AsyncStorage.clear.mockClear();
+    FS.deleteAsync.mockClear();
+    const { screen, clear } = await renderScreen();
     const { getByTestId } = screen;
 
     fireEvent.press(getByTestId("delete-account-menu-item"));
@@ -109,6 +125,9 @@ describe("Profile account deletion", () => {
       expect.stringContaining("still signed in"),
     ));
     expect(mockSignOut).not.toHaveBeenCalled();
+    expect(clear).not.toHaveBeenCalled();
+    expect(AsyncStorage.clear).not.toHaveBeenCalled();
+    expect(FS.deleteAsync).not.toHaveBeenCalled();
   });
 
   it("opens the privacy, terms, and support destinations from Profile", async () => {

@@ -27,6 +27,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ErrorRetryView } from "@/components/ErrorRetryView";
 import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
+import { literalDate } from "@/utils/media";
 
 const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
 const WEB_BOTTOM_INSET = Platform.OS === "web" ? 100 : 0;
@@ -133,14 +134,15 @@ function ComposeModal({ visible, onClose, onSave, isSaving }: {
 
   function submit() {
     if (!title.trim() || !unlockDate.trim()) return;
-    const dateObj = new Date(unlockDate + "T12:00:00");
-    if (isNaN(dateObj.getTime())) { Alert.alert("Invalid date", "Please enter a valid date (YYYY-MM-DD)."); return; }
+    const literal = literalDate(unlockDate);
+    if (!literal) { Alert.alert("Invalid date", "Please enter a valid date (YYYY-MM-DD)."); return; }
     onSave({
       title: title.trim(),
       recipientName: recipient.trim() || undefined,
       type: msgType,
       content: content.trim() || undefined,
-      unlockDate: dateObj.toISOString(),
+      // Literal calendar day; avoids UTC shifting (e.g. UTC+14).
+      unlockDate: literal,
       passcode: passcode.trim() || undefined,
     });
     reset();

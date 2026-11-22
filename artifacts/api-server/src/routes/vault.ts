@@ -15,7 +15,9 @@ import {
 import { eq, and, or, isNotNull, isNull, gt, sql } from "drizzle-orm";
 import { createHash, randomUUID } from "crypto";
 import { ObjectStorageService, ObjectNotFoundError } from "../lib/objectStorage";
-import { encryptBuffer, decryptBuffer } from "../lib/vaultCrypto";
+import { encryptBuffer, decryptBuffer, encryptVaultText, requireVaultKey } from "../lib/vaultCrypto";
+import { hasFamilyAccess } from "../lib/circle-access";
+import { vaultSizeLimit, MB } from "../lib/upload-limits";
 import {
   FAMILY_INVITE_TTL_MS,
   INVALID_INVITE_WINDOW_MS,
@@ -40,26 +42,7 @@ async function canAccessVaultItem(
 ): Promise<boolean> {
   if (item.userId === requesterId) return true;
   if (item.visibility !== "family") return false;
-  const link = await db
-    .select({ id: familyLinksTable.id })
-    .from(familyLinksTable)
-    .where(
-      and(
-        isNotNull(familyLinksTable.acceptedAt),
-        or(
-          and(
-            eq(familyLinksTable.inviterId, requesterId),
-            eq(familyLinksTable.inviteeId, item.userId),
-          ),
-          and(
-            eq(familyLinksTable.inviteeId, requesterId),
-            eq(familyLinksTable.inviterId, item.userId),
-          ),
-        ),
-      ),
-    )
-    .limit(1);
-  return link.length > 0;
+  return hasFamilyAccess(requesterId, item.userId);
 }
 
 // ── Vault Items ───────────────────────────────────────────────────────────────
@@ -72,9 +55,10 @@ router.get("/vault", async (req, res) => {
 });
 
 router.post("/vault", async (req, res) => {
+  requireVaultKey();
   const parsed = insertVaultItemSchema.safeParse({ ...req.body, userId: getUserId(req) });
   if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
-  const inserted = await db.insert(vaultItemsTable).values(parsed.data).returning();
+  const inserted = await db.insert(vaultItemsTable).values({ ...parsed.data, content: encryptVaultText(parsed.data.content) }).returning();
   return res.status(201).json(inserted[0]);
 });
 
@@ -88,7 +72,16 @@ router.post("/vault", async (req, res) => {
  */
 router.post(
   "/vault/:id/upload",
-  express.raw({ type: "*/*", limit: "50mb" }),
+  (req, res, next) => {
+    requireVaultKey();
+    const type = String(req.headers["x-mime-type"] ?? req.headers["content-type"] ?? "application/octet-stream");
+    const limit = vaultSizeLimit(type);
+    const declared = Number(req.headers["content-length"]);
+    if (Number.isFinite(declared) && declared > limit) {
+      res.status(413).json({ error: `File is too large (maximum ${limit / MB} MB)` }); return;
+    }
+    express.raw({ type: "*/*", limit })(req, res, next);
+  },
   async (req, res) => {
     const userId = getUserId(req);
     const id = parseIntParam(req.params.id, "id");
@@ -105,17 +98,14 @@ router.post(
     if (!Buffer.isBuffer(body) || body.length === 0) {
       return res.status(400).json({ error: "No file body received" });
     }
-    if (body.length > 50 * 1024 * 1024) {
-      return res.status(413).json({ error: "File is too large (maximum 50 MB)" });
-    }
 
     const filename = (req.headers["x-filename"] as string | undefined) ?? "file";
     const mimeType =
       (req.headers["x-mime-type"] as string | undefined) ??
       (req.headers["content-type"] as string | undefined) ??
       "application/octet-stream";
-    const allowedMime = /^(application\/(pdf|msword|vnd\.openxmlformats-officedocument\.[^;]+|rtf|json)|image\/(jpeg|png|gif|webp)|audio\/(mpeg|wav|ogg|webm|mp4)|video\/(mp4|webm|quicktime)|text\/plain)(;|$)/i;
-    if (!allowedMime.test(mimeType)) return res.status(400).json({ error: "Unsupported file type" });
+    const limit = vaultSizeLimit(mimeType);
+    if (body.length > limit) return res.status(413).json({ error: `File is too large (maximum ${limit / MB} MB)` });
     if (!filename || filename.length > 200 || /[\u0000-\u001f\u007f]/.test(filename)) {
       return res.status(400).json({ error: "Invalid filename" });
     }
@@ -230,12 +220,13 @@ const updateVaultItemSchema = z.object({
 }).strict();
 
 router.patch("/vault/:id", async (req, res) => {
+  requireVaultKey();
   const id = parseIntParam(req.params.id, "id");
   const parsed = updateVaultItemSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
   const updated = await db
     .update(vaultItemsTable)
-    .set(parsed.data)
+    .set({ ...parsed.data, ...(Object.hasOwn(parsed.data, "content") ? { content: encryptVaultText(parsed.data.content) } : {}) })
     .where(and(eq(vaultItemsTable.id, id), eq(vaultItemsTable.userId, getUserId(req))))
     .returning();
   if (updated.length === 0) return res.status(404).json({ error: "Vault item not found" });
@@ -289,6 +280,7 @@ router.get("/vault/family/items", async (req, res) => {
     .where(
       and(
         isNotNull(familyLinksTable.acceptedAt),
+        isNull(familyLinksTable.revokedAt),
         or(
           eq(familyLinksTable.inviterId, userId),
           eq(familyLinksTable.inviteeId, userId),
@@ -296,10 +288,12 @@ router.get("/vault/family/items", async (req, res) => {
       ),
     );
 
-  const memberIds = links.flatMap((l) => {
+  const candidates = links.flatMap((l) => {
     const other = l.inviterId === userId ? l.inviteeId : l.inviterId;
     return other !== null ? [other] : [];
   });
+  const access = await Promise.all(candidates.map(id => hasFamilyAccess(userId, id)));
+  const memberIds = candidates.filter((_id, index) => access[index]);
 
   if (memberIds.length === 0) return res.json([]);
 
@@ -350,6 +344,7 @@ router.get("/vault/family/members", async (req, res) => {
     .where(
       and(
         isNotNull(familyLinksTable.acceptedAt),
+        isNull(familyLinksTable.revokedAt),
         or(
           eq(familyLinksTable.inviterId, userId),
           eq(familyLinksTable.inviteeId, userId),

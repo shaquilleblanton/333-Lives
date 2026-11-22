@@ -19,6 +19,7 @@ describe("explicit backward-compatible write boundaries", () => {
     ({ method, path }) => {
       const result = sanitizeInput(method, path.replace(/:[^/]+/g, "1"), forbidden) as Record<string, unknown>;
       for (const key of Object.keys(forbidden)) {
+        if (key === "id" && path === "/media/access") continue; // Resource identifier, not a mutable row ID.
         if (key === "email" && path.startsWith("/vault-contacts")) continue; // Contact email is user-editable, unlike profile email.
         expect(result).not.toHaveProperty(key);
       }

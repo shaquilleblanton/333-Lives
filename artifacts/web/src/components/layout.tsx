@@ -22,10 +22,12 @@ import {
   CalendarRange,
   Zap,
   Images,
+  Link2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Logo333 } from "@/components/logo";
 import { useGetMe } from "@workspace/api-client-react";
+import { SignedImg } from "@/components/signed-media";
 
 const NAV_ITEMS = [
   { href: "/", label: "Home", icon: Home },
@@ -35,6 +37,7 @@ const NAV_ITEMS = [
   { href: "/growth", label: "Growth", icon: Sprout },
   { href: "/gratitude", label: "Gratitude", icon: Heart },
   { href: "/people", label: "People", icon: Users },
+  { href: "/circles", label: "Chosen Family", icon: Link2 },
   { href: "/legacy-letters", label: "Legacy Letters", icon: Mail },
   { href: "/workouts", label: "Workouts", icon: Dumbbell },
   { href: "/memos", label: "Voice Memos", icon: Mic },
@@ -63,8 +66,8 @@ function SidebarUserCard() {
       className="flex items-center gap-3 px-3 py-2.5 rounded-md hover:bg-muted/50 transition-colors group"
     >
       <div className="w-9 h-9 rounded-full overflow-hidden border border-border shrink-0 bg-muted/50">
-        {me.avatarUrl ? (
-          <img src={`/api/storage${me.avatarUrl}`} alt={me.name} className="w-full h-full object-cover" />
+        {me.avatarUrl || me.avatarAccessUrl ? (
+          <SignedImg accessUrl={me.avatarAccessUrl} legacyPath={me.avatarUrl} mediaRef={{ resource: "avatar", id: me.id }} alt={me.name} className="w-full h-full object-cover" />
         ) : (
           <div className="w-full h-full flex items-center justify-center text-primary font-serif text-sm">
             {me.name?.charAt(0)?.toUpperCase() ?? <User className="w-4 h-4 text-muted-foreground" />}

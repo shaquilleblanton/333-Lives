@@ -21,6 +21,8 @@ import { router } from "expo-router";
 
 import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
+import { AiConsentCard, useAiAccess } from "@/components/AiConsentCard";
+import { aiErrorMessage } from "@/utils/aiErrors";
 
 const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
 const WEB_BOTTOM_INSET = Platform.OS === "web" ? 100 : 0;
@@ -32,6 +34,7 @@ export default function AiAffirmationsScreen() {
   const qc = useQueryClient();
 
   const generateMutation = useGenerateAnthropicAffirmation();
+  const ai = useAiAccess();
   const { data: history, isLoading: historyLoading, isError: historyError } = useGetAffirmations();
 
   const [generated, setGenerated] = useState<string | null>(null);
@@ -39,14 +42,15 @@ export default function AiAffirmationsScreen() {
 
   async function handleGenerate() {
     setError(null);
+    if (!ai.allowed) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     try {
       const result = await generateMutation.mutateAsync();
       setGenerated(result.text);
       // Refresh affirmation history
       qc.invalidateQueries({ queryKey: getGetAffirmationsQueryKey() });
-    } catch {
-      setError("Couldn't generate an affirmation. Please try again.");
+    } catch (err) {
+      setError(aiErrorMessage(err, "affirmation"));
     }
   }
 
@@ -95,7 +99,11 @@ export default function AiAffirmationsScreen() {
             <Text style={s.errorText}>{error}</Text>
           ) : null}
 
+          {!ai.isLoading && !ai.allowed ? (
+            <AiConsentCard disabled={ai.disabled} />
+          ) : (
           <Pressable
+            testID="button-generate-affirmation"
             onPress={handleGenerate}
             disabled={generateMutation.isPending}
             style={({ pressed }) => [
@@ -112,11 +120,12 @@ export default function AiAffirmationsScreen() {
               <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
                 <Feather name="zap" size={16} color="#fff" />
                 <Text style={s.generateBtnText}>
-                  {generated ? "Generate another" : "Generate my affirmation"}
+                  {generated ? "Today's affirmation" : "Generate my affirmation"}
                 </Text>
               </View>
             )}
           </Pressable>
+          )}
         </View>
 
         {/* Recent affirmations */}

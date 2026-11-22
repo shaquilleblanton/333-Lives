@@ -20,7 +20,10 @@ import { requireAuth } from "./middlewares/auth";
 
 const app: Express = express();
 app.set("case sensitive routing", true);
-app.set("trust proxy", false);
+// Replit's ingress is the single trusted hop immediately in front of Express.
+// Express uses the rightmost forwarded address; additional client-supplied
+// leftmost addresses are not trusted.
+app.set("trust proxy", 1);
 
 app.use(
   pinoHttp({
@@ -67,7 +70,7 @@ const formParser = express.urlencoded({ extended: true, limit: "100kb" });
 const longJsonParser = express.json({ limit: "1mb" });
 const longFormParser = express.urlencoded({ extended: true, limit: "1mb" });
 app.use("/api", (req, res, next) => {
-  if (req.method === "GET" && (req.path === "/healthz" || req.path.startsWith("/storage/public-objects/"))) return next();
+  if (["GET", "HEAD"].includes(req.method) && (req.path === "/healthz" || req.path === "/media/stream" || req.path.startsWith("/storage/public-objects/"))) return next();
   return requireAuth(req, res, (err?: unknown) => {
     if (err) return next(err);
     if (/^\/vault\/[^/]+\/upload\/?$/.test(req.path)) return next();

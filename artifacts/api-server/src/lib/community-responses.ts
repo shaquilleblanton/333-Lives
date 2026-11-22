@@ -15,7 +15,7 @@ export async function withRsvps(events: Event[], userId: number) {
   return events.map(e => {
     const r = map.get(e.id), ownResponse = r?.ownResponse ?? null;
     return { ...e, ownResponse, myResponse: ownResponse,
-      status: e.userId === userId ? e.status : ownResponse === "maybe" ? "pending" : ownResponse ?? "pending",
+      status: e.userId === userId ? e.status : ownResponse === "maybe" ? "pending" : ownResponse ?? "open",
       rsvpCounts: { confirmed: r?.confirmed ?? 0, maybe: r?.maybe ?? 0, declined: r?.declined ?? 0 } };
   });
 }

@@ -8,7 +8,9 @@
     "build": "node ./build.mjs",
     "start": "node --enable-source-maps ./dist/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "integrity:cleanup": "tsx ../../lib/db/src/cleanup-cli.ts",
+    "vault:migrate": "tsx src/scripts/migrate-vault.ts"
   },
   "dependencies": {
     "@clerk/express": "^2.1.37",
@@ -39,6 +41,7 @@
     "esbuild-plugin-pino": "^2.3.3",
     "pino-pretty": "^13.1.3",
     "thread-stream": "3.1.0",
+    "tsx": "catalog:",
     "vitest": "^4.1.9"
   }
 }

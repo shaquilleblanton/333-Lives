@@ -9,13 +9,31 @@ import {
   intentionsTable,
   goalsTable,
   usersTable,
+  affirmationsTable,
 } from "@workspace/db/schema";
 import { eq, and, desc, gte, inArray } from "drizzle-orm";
 import { anthropic } from "@workspace/integrations-anthropic-ai";
 import { getTodayDate } from "../lib/date";
 import { habitCheckinsByUser, presentHabit } from "../lib/habit-responses";
+import { AI_SYSTEM_PROMPT, reserveAiCall, cacheAiResponse, requireAiConsent } from "../lib/ai-policy";
+import { getIntentionStreak } from "../lib/intention-streaks";
+import * as Sentry from "@sentry/node";
+import { z } from "zod/v4";
 
 const router = Router({ caseSensitive: true });
+router.get("/ai/settings", async (req, res) => {
+  const [settings] = await db.select({ enabled: usersTable.aiEnabled, consentAt: usersTable.aiConsentAt }).from(usersTable).where(eq(usersTable.id, getUserId(req)));
+  return res.json(settings);
+});
+router.put("/ai/settings", async (req, res) => {
+  const input = z.object({ enabled: z.boolean().optional(), consent: z.boolean().optional() }).parse(req.body);
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, getUserId(req)));
+  const consentAt = input.consent === false ? null : input.consent === true ? user.aiConsentAt ?? new Date() : user.aiConsentAt;
+  const enabled = input.consent === false ? false : input.enabled ?? user.aiEnabled;
+  if (enabled && !consentAt) return res.status(403).json({ code: "AI_CONSENT_REQUIRED", error: "Please review the AI consent card first." });
+  const [result] = await db.update(usersTable).set({ aiConsentAt: consentAt, aiEnabled: enabled }).where(eq(usersTable.id, user.id)).returning({ enabled: usersTable.aiEnabled, consentAt: usersTable.aiConsentAt });
+  return res.json(result);
+});
 
 // ─── Conversations ────────────────────────────────────────────────────────────
 
@@ -31,6 +49,7 @@ router.get("/anthropic/conversations", async (req, res) => {
 
 router.post("/anthropic/conversations", async (req, res) => {
   const userId = getUserId(req);
+  await requireAiConsent(userId);
   const { title } = req.body;
   if (!title || typeof title !== "string") {
     return res.status(400).json({ error: "title is required" });
@@ -105,6 +124,7 @@ router.post("/anthropic/conversations/:id/messages", async (req, res) => {
   if (!content || typeof content !== "string") {
     return res.status(400).json({ error: "content is required" });
   }
+  if (!content.trim() || content.length > 4000) return res.status(400).json({ error: "Please send between 1 and 4,000 characters." });
 
   // Verify conversation belongs to user
   const [conv] = await db
@@ -113,6 +133,7 @@ router.post("/anthropic/conversations/:id/messages", async (req, res) => {
     .where(and(eq(aiConversationsTable.id, id), eq(aiConversationsTable.userId, userId)));
   if (!conv) return res.status(404).json({ error: "Conversation not found" });
 
+  await reserveAiCall(userId, getTodayDate(req), "chat");
   // Save user message
   await db
     .insert(aiMessagesTable)
@@ -123,12 +144,13 @@ router.post("/anthropic/conversations/:id/messages", async (req, res) => {
     .select()
     .from(aiMessagesTable)
     .where(eq(aiMessagesTable.conversationId, id))
-    .orderBy(aiMessagesTable.createdAt);
+    .orderBy(desc(aiMessagesTable.createdAt), desc(aiMessagesTable.id)).limit(20);
 
-  const chatMessages = history.map((m) => ({
+  const chatMessages = history.reverse().map((m) => ({
     role: m.role as "user" | "assistant",
     content: m.content,
   }));
+  while (chatMessages[0]?.role === "assistant") chatMessages.shift();
 
   // Stream response
   res.setHeader("Content-Type", "text/event-stream");
@@ -140,9 +162,8 @@ router.post("/anthropic/conversations/:id/messages", async (req, res) => {
   try {
     const stream = anthropic.messages.stream({
       model: "claude-sonnet-4-6",
-      max_tokens: 8192,
-      system:
-        "You are a thoughtful, warm, and insightful life coach and companion inside the 333 Lives app. You help users reflect on their habits, intentions, goals, and daily life. Be concise, encouraging, and genuine. Never be preachy.",
+      max_tokens: 1024,
+      system: AI_SYSTEM_PROMPT,
       messages: chatMessages,
     });
 
@@ -163,8 +184,9 @@ router.post("/anthropic/conversations/:id/messages", async (req, res) => {
 
     res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
   } catch (err) {
-    console.error("Anthropic stream error:", err);
-    res.write(`data: ${JSON.stringify({ error: "Stream failed" })}\n\n`);
+    Sentry.captureException(err, { tags: { feature: "ai-chat" } });
+    req.log.error({ err }, "AI chat stream failed");
+    res.write(`data: ${JSON.stringify({ error: "Coach couldn't reply. Please try again later." })}\n\n`);
   } finally {
     res.end();
   }
@@ -176,6 +198,8 @@ router.post("/anthropic/conversations/:id/messages", async (req, res) => {
 router.get("/anthropic/coach", async (req, res) => {
   const userId = getUserId(req);
   const today = getTodayDate(req);
+  const cached = await reserveAiCall(userId, today, "coach", req.query.refresh === "true");
+  if (cached) return res.json(cached);
 
   // Gather user context in parallel
   const [userRows, habits, recentCheckins, todayIntentions, goals] =
@@ -206,7 +230,7 @@ router.get("/anthropic/coach", async (req, res) => {
     ]);
 
   const user = userRows[0];
-  const streakDays = user?.streakDays ?? 0;
+  const streakDays = (await getIntentionStreak(userId, today)).currentStreak;
   const userName = user?.name ?? "friend";
 
   // Build context string for Claude
@@ -236,7 +260,6 @@ router.get("/anthropic/coach", async (req, res) => {
 
 Their data today:
 - 333 streak: ${streakDays} days
-- Today's intentions: ${intentionsSummary}
 - Active habits:\n${habitsSummary}
 - Active goals:\n${goalsSummary}
 
@@ -244,21 +267,25 @@ Write a personal message to ${userName} directly (use "you"). Focus on what's wo
 
   try {
     const message = await anthropic.messages.create({
-      model: "claude-sonnet-4-6",
-      max_tokens: 8192,
+      model: "claude-haiku-4-5",
+      max_tokens: 400,
+      system: AI_SYSTEM_PROMPT,
       messages: [{ role: "user", content: prompt }],
     });
 
     const block = message.content[0];
     const insights = block.type === "text" ? block.text : "";
 
-    return res.json({
+    const response = {
       insights,
       streakDays,
       habitsSummary,
       intentionsSummary,
-    });
+    };
+    await cacheAiResponse(userId, today, "coach", response);
+    return res.json(response);
   } catch (err) {
+    Sentry.captureException(err, { tags: { feature: "ai-coach" } });
     throw err;
   }
 });
@@ -268,8 +295,10 @@ Write a personal message to ${userName} directly (use "you"). Focus on what's wo
 router.post("/anthropic/affirmations/generate", async (req, res) => {
   const userId = getUserId(req);
   const today = getTodayDate(req);
+  const cached = await reserveAiCall(userId, today, "affirmation");
+  if (cached) return res.json(cached);
 
-  const [userRows, goals, recentIntentions] = await Promise.all([
+  const [userRows, goals, activeHabits] = await Promise.all([
     db
       .select({ name: usersTable.name, streakDays: usersTable.streakDays })
       .from(usersTable)
@@ -281,53 +310,52 @@ router.post("/anthropic/affirmations/generate", async (req, res) => {
       .where(and(eq(goalsTable.userId, userId), eq(goalsTable.isCompleted, false)))
       .limit(5),
     db
-      .select({ text: intentionsTable.text })
-      .from(intentionsTable)
-      .where(eq(intentionsTable.userId, userId))
-      .orderBy(desc(intentionsTable.createdAt))
-      .limit(9),
+      .select({ name: habitsTable.name }).from(habitsTable).where(eq(habitsTable.userId, userId)).limit(5),
   ]);
 
   const user = userRows[0];
   const userName = user?.name ?? "friend";
-  const streakDays = user?.streakDays ?? 0;
+  const streakDays = (await getIntentionStreak(userId, today)).currentStreak;
 
   const goalsList =
     goals.length > 0
       ? goals.map((g) => `• ${g.title} (${g.category})`).join("\n")
       : "General growth and wellbeing";
 
-  const intentionsList =
-    recentIntentions.length > 0
-      ? recentIntentions.map((i) => `• ${i.text}`).join("\n")
-      : "Living with intention";
+  const habitsList = activeHabits.map(h => h.name).join(", ") || "No habits set yet";
 
   const prompt = `Write ONE powerful, personalized affirmation for ${userName}. 
 
 Context:
 - Their current 333 streak: ${streakDays} days
 - Their active goals:\n${goalsList}
-- Their recent intentions:\n${intentionsList}
+- Their habits: ${habitsList}
 
 Rules:
 - Write exactly one affirmation (1-2 sentences max)
 - Start with "I" 
-- Make it specific to their actual goals/intentions, not generic
+- Make it specific to their actual goals and habits, without inventing details
 - Make it empowering, present-tense, and genuine
 - Do NOT include quotes, labels, or any extra text — just the affirmation itself`;
 
   try {
     const message = await anthropic.messages.create({
       model: "claude-haiku-4-5",
-      max_tokens: 8192,
+      max_tokens: 150,
+      system: AI_SYSTEM_PROMPT,
       messages: [{ role: "user", content: prompt }],
     });
 
     const block = message.content[0];
     const text = block.type === "text" ? block.text.trim() : "";
 
-    return res.json({ text });
+    if (!text) throw new Error("AI returned an empty affirmation");
+    const [saved] = await db.insert(affirmationsTable).values({ userId, date: today, text }).returning();
+    const response = { text, id: saved.id, saved: true };
+    await cacheAiResponse(userId, today, "affirmation", response);
+    return res.json(response);
   } catch (err) {
+    Sentry.captureException(err, { tags: { feature: "ai-affirmation" } });
     throw err;
   }
 });

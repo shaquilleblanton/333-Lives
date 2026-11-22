@@ -20,7 +20,7 @@ resource("/intentions", "text date order", "text order isCompleted");
 resource("/habits", "name description category icon targetDays");
 resource("/goals", "title description category progress targetDate color", "title description category progress targetDate color isCompleted");
 resource("/events", "title description type startTime endTime isRecurring recurringPattern windowType color");
-resource("/gratitude", "date item1 item2 item3 reflection");
+resource("/gratitude", "date item1 item2 item3 reflection", "item1 item2 item3 reflection");
 resource("/journal", "date content mood affirmation promptId promptText");
 resource("/affirmations", "text date isFavorited");
 resource("/legacy-letters", "title content recipientName recipientRelation mediaType mediaUrl mediaDurationSec promptText triggerType triggerDate milestone");
@@ -34,7 +34,7 @@ resource("/workouts/:id/blocks", "kind name durationMin completed notes", "kind 
 resource("/life-events", "title date approximateDate category description mediaUrls");
 resource("/voice-memos", "title objectPath durationSeconds recordedAt", "title", "PATCH");
 resource("/memory-collections", "name description coverUrl personId isInMemory", "name description coverUrl isInMemory", "PATCH");
-resource("/memory-collections/:id/items", "mediaUrl type caption sortOrder", "caption sortOrder", "PATCH");
+resource("/memory-collections/:id/items", "mediaUrl vaultItemId type caption sortOrder", "caption sortOrder", "PATCH");
 resource("/tasks", "title notes dueDate priority category", "title notes dueDate priority category isCompleted");
 resource("/vault", "name category visibility content", "name category visibility content", "PATCH");
 resource("/vault-contacts", "priority type name relationship email phone firmName notes", "priority type name relationship email phone firmName notes", "PATCH");
@@ -62,7 +62,13 @@ add("POST", "/anthropic/affirmations/generate", "");
 add("POST", "/vault/family/invite", "");
 add("POST", "/vault/family/invite/:token/accept", "");
 add("POST", "/admin/purge-cache", "");
-add("POST", "/storage/uploads/request-url", "name size contentType purpose");
+add("POST", "/storage/uploads/request-url", "name size contentType purpose feature");
+add("POST", "/circles", "name");
+add("POST", "/circles/:id/invites", "");
+add("POST", "/circles/invites/accept", "token");
+add("POST", "/circles/:id/leave", "");
+add("PUT", "/ai/settings", "enabled consent");
+add("POST", "/media/access", "resource id index");
 add("POST", "/storage/uploads/cleanup", "objectPath");
 export const inputPolicies: readonly Policy[] = policies;
 
@@ -120,6 +126,7 @@ function validate(value: unknown, key: string, path: string, query = false): voi
     for (const [k, v] of Object.entries(value)) validate(v, k, path, query);
     return;
   }
+  if (key === "unlockDate" && isRealDate(value)) return;
   if (["unlockDate", "recordedAt"].includes(key) || (["startTime", "endTime"].includes(key) && /^\/(?:events|community)(?:\/|$)/.test(path))) {
     if (typeof value !== "string" || !isRealDate(value.slice(0, 10)) || !Number.isFinite(Date.parse(value))) throw new HttpError(400, `${key} must be a valid date/time`);
   }
@@ -150,6 +157,11 @@ export function sanitizeInput(method: string, path: string, body: unknown, previ
   if (!policy) return {}; // Newly added writes must explicitly opt in.
   const raw = (body ?? {}) as Record<string, unknown>;
   const safe = Object.fromEntries(policy.fields.filter(k => Object.hasOwn(raw, k)).map(k => [k, raw[k]]));
+  if (path.startsWith("/life-events") && Array.isArray(safe.mediaUrls)) safe.mediaUrls = safe.mediaUrls.map(value => {
+    if (!value || typeof value !== "object") return value;
+    const { accessUrl: _presentationOnly, ...attachment } = value;
+    return attachment;
+  });
   // Omit identical stored fields BEFORE limits and route schemas run. This is
   // both a legacy-data exemption and a guarantee not to re-claim unchanged media.
   if (previous && ["PUT", "PATCH"].includes(method)) for (const key of Object.keys(safe)) {

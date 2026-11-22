@@ -10,6 +10,8 @@ export const usersTable = pgTable("users", {
   email: text("email").notNull().unique(),
   avatarUrl: text("avatar_url"),
   bio: text("bio"),
+  aiConsentAt: timestamp("ai_consent_at", { withTimezone: true }),
+  aiEnabled: boolean("ai_enabled").notNull().default(false),
   streakDays: integer("streak_days").notNull().default(0),
   celebrationLastRecord: integer("celebration_last_record"),
   celebrationLastMilestone: integer("celebration_last_milestone"),

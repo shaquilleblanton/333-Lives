@@ -30,6 +30,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ErrorRetryView } from "@/components/ErrorRetryView";
+import { SignedImage } from "@/components/SignedImage";
 import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
 
@@ -66,8 +67,15 @@ function PersonCard({ person, onPress }: { person: Person; onPress: () => void }
         { backgroundColor: colors.card, borderColor: person.lostDate ? colors.primary + "30" : colors.border, opacity: pressed ? 0.85 : 1 },
       ]}
     >
-      <View style={[styles.avatar, { backgroundColor: person.lostDate ? colors.primary + "1A" : colors.muted + "40", borderColor: person.lostDate ? colors.primary + "40" : colors.border }]}>
-        <Text style={[styles.avatarText, { color: person.lostDate ? colors.primary : colors.foreground }]}>{getInitials(person.name)}</Text>
+      <View style={[styles.avatar, { backgroundColor: person.lostDate ? colors.primary + "1A" : colors.muted + "40", borderColor: person.lostDate ? colors.primary + "40" : colors.border, overflow: "hidden" }]}>
+        <SignedImage
+          testID={`person-photo-${person.id}`}
+          accessUrl={person.photoAccessUrl}
+          legacyPath={person.photoUrl}
+          mediaRef={{ resource: "person", id: person.id }}
+          style={{ width: "100%", height: "100%" }}
+          fallback={<Text style={[styles.avatarText, { color: person.lostDate ? colors.primary : colors.foreground }]}>{getInitials(person.name)}</Text>}
+        />
       </View>
       <View style={{ flex: 1 }}>
         <Text style={[styles.personName, { color: colors.foreground }]}>{person.name}</Text>
@@ -144,8 +152,14 @@ function PersonDetailModal({ person, onClose, onDeleted, onEdit }: { person: Per
           <View style={{ paddingHorizontal: 20, paddingTop: 20, gap: 16 }}>
             {/* Avatar + info */}
             <View style={{ alignItems: "center", gap: 10 }}>
-              <View style={[styles.bigAvatar, { backgroundColor: person.lostDate ? colors.primary + "1A" : colors.muted + "40", borderColor: person.lostDate ? colors.primary + "50" : colors.border }]}>
-                <Text style={[styles.bigAvatarText, { color: person.lostDate ? colors.primary : colors.foreground }]}>{getInitials(person.name)}</Text>
+              <View style={[styles.bigAvatar, { backgroundColor: person.lostDate ? colors.primary + "1A" : colors.muted + "40", borderColor: person.lostDate ? colors.primary + "50" : colors.border, overflow: "hidden" }]}>
+                <SignedImage
+                  accessUrl={person.photoAccessUrl}
+                  legacyPath={person.photoUrl}
+                  mediaRef={{ resource: "person", id: person.id }}
+                  style={{ width: "100%", height: "100%" }}
+                  fallback={<Text style={[styles.bigAvatarText, { color: person.lostDate ? colors.primary : colors.foreground }]}>{getInitials(person.name)}</Text>}
+                />
               </View>
               {person.relationship ? <RelationshipBadge rel={person.relationship} /> : null}
               {person.birthday ? (

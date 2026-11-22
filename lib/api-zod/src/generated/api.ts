@@ -8,32 +8,181 @@
 import * as zod from 'zod';
 
 
+export const GetCirclesResponseItem = zod.object({
+  "id": zod.number(),
+  "userId": zod.number(),
+  "name": zod.string(),
+  "isFamily": zod.boolean()
+})
+export const GetCirclesResponse = zod.array(GetCirclesResponseItem)
+
+
+export const createCircleBodyNameMax = 200;
+
+
+
+export const CreateCircleBody = zod.object({
+  "name": zod.string().min(1).max(createCircleBodyNameMax)
+})
+
+export const CreateCircleResponse = zod.object({
+  "id": zod.number(),
+  "userId": zod.number(),
+  "name": zod.string(),
+  "isFamily": zod.boolean()
+})
+
+
+export const GetCircleMembersParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const GetCircleMembersResponseItem = zod.object({
+  "userId": zod.number(),
+  "name": zod.string(),
+  "peerCircleId": zod.number(),
+  "avatarAccessUrl": zod.string().nullish()
+})
+export const GetCircleMembersResponse = zod.array(GetCircleMembersResponseItem)
+
+
+export const RemoveCircleMemberParams = zod.object({
+  "id": zod.coerce.number(),
+  "userId": zod.coerce.number()
+})
+
+export const RemoveCircleMemberResponse = zod.object({
+  "success": zod.boolean()
+})
+
+
+export const LeaveCircleParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const LeaveCircleResponse = zod.object({
+  "success": zod.boolean()
+})
+
+
+export const GetCircleInvitesParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const GetCircleInvitesResponseItem = zod.object({
+  "id": zod.number(),
+  "circleId": zod.number(),
+  "expiresAt": zod.coerce.date(),
+  "token": zod.string().optional(),
+  "invitePath": zod.string().optional(),
+  "deepLink": zod.string().optional()
+})
+export const GetCircleInvitesResponse = zod.array(GetCircleInvitesResponseItem)
+
+
+export const CreateCircleInviteParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const CreateCircleInviteResponse = zod.object({
+  "id": zod.number(),
+  "circleId": zod.number(),
+  "expiresAt": zod.coerce.date(),
+  "token": zod.string().optional(),
+  "invitePath": zod.string().optional(),
+  "deepLink": zod.string().optional()
+})
+
+
+export const RevokeCircleInviteParams = zod.object({
+  "id": zod.coerce.number(),
+  "inviteId": zod.coerce.number()
+})
+
+export const RevokeCircleInviteResponse = zod.object({
+  "success": zod.boolean()
+})
+
+
+export const acceptCircleInviteBodyTokenMin = 20;
+export const acceptCircleInviteBodyTokenMax = 200;
+
+
+
+export const AcceptCircleInviteBody = zod.object({
+  "token": zod.string().min(acceptCircleInviteBodyTokenMin).max(acceptCircleInviteBodyTokenMax)
+})
+
+export const AcceptCircleInviteResponse = zod.object({
+  "circleId": zod.number(),
+  "memberUserId": zod.number()
+})
+
+
+export const GetAiSettingsResponse = zod.object({
+  "enabled": zod.boolean(),
+  "consentAt": zod.coerce.date().nullable()
+})
+
+
+export const UpdateAiSettingsBody = zod.object({
+  "enabled": zod.boolean().optional(),
+  "consent": zod.boolean().optional()
+})
+
+export const UpdateAiSettingsResponse = zod.object({
+  "enabled": zod.boolean(),
+  "consentAt": zod.coerce.date().nullable()
+})
+
+
+export const createMediaAccessBodyIndexMin = 0;
+export const createMediaAccessBodyIndexMax = 9;
+
+
+
+export const CreateMediaAccessBody = zod.object({
+  "resource": zod.enum(['memo', 'person', 'family-member', 'collection', 'collection-item', 'story-answer', 'life-event', 'pulse-post', 'avatar', 'vault']),
+  "id": zod.number(),
+  "index": zod.number().min(createMediaAccessBodyIndexMin).max(createMediaAccessBodyIndexMax).optional()
+})
+
+export const CreateMediaAccessResponse = zod.object({
+  "url": zod.string(),
+  "expiresAt": zod.coerce.date()
+})
+
+
+export const StreamMediaQueryParams = zod.object({
+  "token": zod.coerce.string()
+})
+
+export const StreamMediaResponse = zod.unknown()
+
+
 /**
  * Returns a presigned GCS URL for direct upload. The client sends JSON
  * metadata here, then uploads the file directly to the returned URL.
  * @summary Request a presigned URL for file upload
  */
 
-export const requestUploadUrlBodySizeMax = 104857600;
+export const requestUploadUrlBodySizeMax = 209715200;
 
 
-
-export const requestUploadUrlBodyContentTypeRegExp = new RegExp('^(audio|video)');
 
 
 export const RequestUploadUrlBody = zod.object({
   "name": zod.string().min(1).describe('Original file name.'),
-  "size": zod.number().min(1).max(requestUploadUrlBodySizeMax).describe('File size in bytes (max 100MB).'),
-  "contentType": zod.string().min(1).regex(requestUploadUrlBodyContentTypeRegExp).describe('MIME type of the file (audio\/\* or video\/\*).'),
+  "size": zod.number().min(1).max(requestUploadUrlBodySizeMax).describe('Bytes; images and documents 25MB, audio 50MB, supported video 200MB.'),
+  "contentType": zod.string().min(1).describe('Allowed MIME type for this feature; checked again against object metadata on attachment.'),
+  "feature": zod.enum(['avatar', 'person', 'family', 'memo', 'memory', 'story', 'life-event', 'pulse', 'message', 'legacy-letter']).optional(),
   "purpose": zod.enum(['legacy-letter']).optional().describe('Scopes this upload so other media entities cannot claim it.')
 })
 
 
-export const requestUploadUrlResponseMetadataSizeMax = 104857600;
+export const requestUploadUrlResponseMetadataSizeMax = 209715200;
 
 
-
-export const requestUploadUrlResponseMetadataContentTypeRegExp = new RegExp('^(audio|video)');
 
 
 export const RequestUploadUrlResponse = zod.object({
@@ -41,8 +190,9 @@ export const RequestUploadUrlResponse = zod.object({
   "objectPath": zod.string().describe('Normalized object path (e.g. \/objects\/uploads\/uuid).'),
   "metadata": zod.object({
   "name": zod.string().min(1).describe('Original file name.'),
-  "size": zod.number().min(1).max(requestUploadUrlResponseMetadataSizeMax).describe('File size in bytes (max 100MB).'),
-  "contentType": zod.string().min(1).regex(requestUploadUrlResponseMetadataContentTypeRegExp).describe('MIME type of the file (audio\/\* or video\/\*).'),
+  "size": zod.number().min(1).max(requestUploadUrlResponseMetadataSizeMax).describe('Bytes; images and documents 25MB, audio 50MB, supported video 200MB.'),
+  "contentType": zod.string().min(1).describe('Allowed MIME type for this feature; checked again against object metadata on attachment.'),
+  "feature": zod.enum(['avatar', 'person', 'family', 'memo', 'memory', 'story', 'life-event', 'pulse', 'message', 'legacy-letter']).optional(),
   "purpose": zod.enum(['legacy-letter']).optional().describe('Scopes this upload so other media entities cannot claim it.')
 }).optional()
 })
@@ -101,6 +251,7 @@ export const HealthCheckResponse = zod.object({
  * @summary Get current user profile
  */
 export const GetMeResponse = zod.object({
+  "avatarAccessUrl": zod.string().nullish(),
   "id": zod.number(),
   "name": zod.string(),
   "email": zod.string(),
@@ -124,6 +275,7 @@ export const UpdateMeBody = zod.object({
 })
 
 export const UpdateMeResponse = zod.object({
+  "avatarAccessUrl": zod.string().nullish(),
   "id": zod.number(),
   "name": zod.string(),
   "email": zod.string(),
@@ -175,7 +327,7 @@ export const CreateMessageBody = zod.object({
   "content": zod.string().optional(),
   "audioUrl": zod.string().optional(),
   "type": zod.enum(['text', 'audio', 'video']),
-  "unlockDate": zod.coerce.date(),
+  "unlockDate": zod.string().describe('Calendar date YYYY-MM-DD, or a legacy ISO timestamp. Calendar dates are stored as UTC midnight and evaluated in the user\'s local day.'),
   "recipientName": zod.string().optional(),
   "passcode": zod.string().optional().describe('Optional secret passcode required to reveal the message after its unlock date.')
 })
@@ -262,6 +414,7 @@ export const GetVaultItemsQueryParams = zod.object({
 })
 
 export const GetVaultItemsResponseItem = zod.object({
+  "fileAccessUrl": zod.string().nullish(),
   "id": zod.number(),
   "name": zod.string(),
   "category": zod.enum(['document', 'photo', 'journal', 'voice_note', 'important_info', 'final_letter', 'will', 'insurance', 'medical_directive', 'funeral_wishes', 'digital_assets']),
@@ -288,6 +441,7 @@ export const CreateVaultItemBody = zod.object({
 })
 
 export const CreateVaultItemResponse = zod.object({
+  "fileAccessUrl": zod.string().nullish(),
   "id": zod.number(),
   "name": zod.string(),
   "category": zod.enum(['document', 'photo', 'journal', 'voice_note', 'important_info', 'final_letter', 'will', 'insurance', 'medical_directive', 'funeral_wishes', 'digital_assets']),
@@ -496,6 +650,7 @@ export const UploadVaultFileHeader = zod.object({
 })
 
 export const UploadVaultFileResponse = zod.object({
+  "fileAccessUrl": zod.string().nullish(),
   "id": zod.number(),
   "name": zod.string(),
   "category": zod.enum(['document', 'photo', 'journal', 'voice_note', 'important_info', 'final_letter', 'will', 'insurance', 'medical_directive', 'funeral_wishes', 'digital_assets']),
@@ -526,6 +681,7 @@ export const GetVaultItemParams = zod.object({
 })
 
 export const GetVaultItemResponse = zod.object({
+  "fileAccessUrl": zod.string().nullish(),
   "id": zod.number(),
   "name": zod.string(),
   "category": zod.enum(['document', 'photo', 'journal', 'voice_note', 'important_info', 'final_letter', 'will', 'insurance', 'medical_directive', 'funeral_wishes', 'digital_assets']),
@@ -553,6 +709,7 @@ export const UpdateVaultItemBody = zod.object({
 })
 
 export const UpdateVaultItemResponse = zod.object({
+  "fileAccessUrl": zod.string().nullish(),
   "id": zod.number(),
   "name": zod.string(),
   "category": zod.enum(['document', 'photo', 'journal', 'voice_note', 'important_info', 'final_letter', 'will', 'insurance', 'medical_directive', 'funeral_wishes', 'digital_assets']),
@@ -1372,6 +1529,7 @@ export const UpdateFeedbackResponse = zod.object({
  * @summary List all people
  */
 export const GetPeopleResponseItem = zod.object({
+  "photoAccessUrl": zod.string().nullish(),
   "id": zod.number(),
   "userId": zod.number(),
   "name": zod.string(),
@@ -1415,6 +1573,7 @@ export const CreatePersonBody = zod.object({
 })
 
 export const CreatePersonResponse = zod.object({
+  "photoAccessUrl": zod.string().nullish(),
   "id": zod.number(),
   "userId": zod.number(),
   "name": zod.string(),
@@ -1466,6 +1625,7 @@ export const GetPersonParams = zod.object({
 })
 
 export const GetPersonResponse = zod.object({
+  "photoAccessUrl": zod.string().nullish(),
   "id": zod.number(),
   "userId": zod.number(),
   "name": zod.string(),
@@ -1512,6 +1672,7 @@ export const UpdatePersonBody = zod.object({
 })
 
 export const UpdatePersonResponse = zod.object({
+  "photoAccessUrl": zod.string().nullish(),
   "id": zod.number(),
   "userId": zod.number(),
   "name": zod.string(),
@@ -1932,6 +2093,7 @@ export const DeleteRelationshipMomentResponse = zod.object({
  * @summary List all family members
  */
 export const GetFamilyMembersResponseItem = zod.object({
+  "photoAccessUrl": zod.string().nullish(),
   "id": zod.number(),
   "userId": zod.number(),
   "name": zod.string(),
@@ -1963,6 +2125,7 @@ export const CreateFamilyMemberBody = zod.object({
 })
 
 export const CreateFamilyMemberResponse = zod.object({
+  "photoAccessUrl": zod.string().nullish(),
   "id": zod.number(),
   "userId": zod.number(),
   "name": zod.string(),
@@ -1986,6 +2149,7 @@ export const GetFamilyMemberParams = zod.object({
 })
 
 export const GetFamilyMemberResponse = zod.object({
+  "photoAccessUrl": zod.string().nullish(),
   "id": zod.number(),
   "userId": zod.number(),
   "name": zod.string(),
@@ -2020,6 +2184,7 @@ export const UpdateFamilyMemberBody = zod.object({
 })
 
 export const UpdateFamilyMemberResponse = zod.object({
+  "photoAccessUrl": zod.string().nullish(),
   "id": zod.number(),
   "userId": zod.number(),
   "name": zod.string(),
@@ -2743,6 +2908,7 @@ export const DeleteTaskResponse = zod.object({
  * @summary List all voice memos (newest first)
  */
 export const GetVoiceMemosResponseItem = zod.object({
+  "playbackUrl": zod.string().nullish(),
   "id": zod.number(),
   "title": zod.string(),
   "objectPath": zod.string().describe('Private object path (e.g. \/objects\/uploads\/uuid); stream via \/api\/storage{objectPath}.'),
@@ -2770,6 +2936,7 @@ export const CreateVoiceMemoBody = zod.object({
 })
 
 export const CreateVoiceMemoResponse = zod.object({
+  "playbackUrl": zod.string().nullish(),
   "id": zod.number(),
   "title": zod.string(),
   "objectPath": zod.string().describe('Private object path (e.g. \/objects\/uploads\/uuid); stream via \/api\/storage{objectPath}.'),
@@ -2794,6 +2961,7 @@ export const UpdateVoiceMemoBody = zod.object({
 })
 
 export const UpdateVoiceMemoResponse = zod.object({
+  "playbackUrl": zod.string().nullish(),
   "id": zod.number(),
   "title": zod.string(),
   "objectPath": zod.string().describe('Private object path (e.g. \/objects\/uploads\/uuid); stream via \/api\/storage{objectPath}.'),
@@ -2818,6 +2986,7 @@ export const DeleteVoiceMemoResponse = zod.object({
  * @summary Get all story answers for the current user
  */
 export const GetStoryAnswersResponseItem = zod.object({
+  "audioAccessUrl": zod.string().nullish(),
   "id": zod.number(),
   "userId": zod.number(),
   "chapterId": zod.string(),
@@ -2844,6 +3013,7 @@ export const UpsertStoryAnswerBody = zod.object({
 })
 
 export const UpsertStoryAnswerResponse = zod.object({
+  "audioAccessUrl": zod.string().nullish(),
   "id": zod.number(),
   "userId": zod.number(),
   "chapterId": zod.string(),
@@ -2880,6 +3050,7 @@ export const GetLifeEventsResponseItem = zod.object({
   "category": zod.enum(['education', 'career', 'family', 'health', 'home', 'travel', 'loss', 'achievement', 'relationship', 'spiritual', 'other']),
   "description": zod.string().nullish(),
   "mediaUrls": zod.array(zod.object({
+  "accessUrl": zod.string().nullish(),
   "type": zod.enum(['photo', 'voice', 'doc']),
   "objectPath": zod.string(),
   "name": zod.string()
@@ -2900,6 +3071,7 @@ export const CreateLifeEventBody = zod.object({
   "category": zod.enum(['education', 'career', 'family', 'health', 'home', 'travel', 'loss', 'achievement', 'relationship', 'spiritual', 'other']),
   "description": zod.string().optional(),
   "mediaUrls": zod.array(zod.object({
+  "accessUrl": zod.string().nullish(),
   "type": zod.enum(['photo', 'voice', 'doc']),
   "objectPath": zod.string(),
   "name": zod.string()
@@ -2915,6 +3087,7 @@ export const CreateLifeEventResponse = zod.object({
   "category": zod.enum(['education', 'career', 'family', 'health', 'home', 'travel', 'loss', 'achievement', 'relationship', 'spiritual', 'other']),
   "description": zod.string().nullish(),
   "mediaUrls": zod.array(zod.object({
+  "accessUrl": zod.string().nullish(),
   "type": zod.enum(['photo', 'voice', 'doc']),
   "objectPath": zod.string(),
   "name": zod.string()
@@ -2938,6 +3111,7 @@ export const UpdateLifeEventBody = zod.object({
   "category": zod.enum(['education', 'career', 'family', 'health', 'home', 'travel', 'loss', 'achievement', 'relationship', 'spiritual', 'other']).optional(),
   "description": zod.string().optional(),
   "mediaUrls": zod.array(zod.object({
+  "accessUrl": zod.string().nullish(),
   "type": zod.enum(['photo', 'voice', 'doc']),
   "objectPath": zod.string(),
   "name": zod.string()
@@ -2953,6 +3127,7 @@ export const UpdateLifeEventResponse = zod.object({
   "category": zod.enum(['education', 'career', 'family', 'health', 'home', 'travel', 'loss', 'achievement', 'relationship', 'spiritual', 'other']),
   "description": zod.string().nullish(),
   "mediaUrls": zod.array(zod.object({
+  "accessUrl": zod.string().nullish(),
   "type": zod.enum(['photo', 'voice', 'doc']),
   "objectPath": zod.string(),
   "name": zod.string()
@@ -3025,6 +3200,8 @@ export const GetPulseReportsResponse = zod.array(GetPulseReportsResponseItem)
  * @summary Get the private pulse feed for the current user's circle
  */
 export const GetPulseFeedResponseItem = zod.object({
+  "mediaAccessUrl": zod.string().nullish(),
+  "authorAvatarAccessUrl": zod.string().nullish(),
   "id": zod.number(),
   "userId": zod.number(),
   "authorName": zod.string(),
@@ -3062,6 +3239,8 @@ export const CreatePulsePostBody = zod.object({
 })
 
 export const CreatePulsePostResponse = zod.object({
+  "mediaAccessUrl": zod.string().nullish(),
+  "authorAvatarAccessUrl": zod.string().nullish(),
   "id": zod.number(),
   "userId": zod.number(),
   "authorName": zod.string(),
@@ -3131,6 +3310,7 @@ export const RemovePulseReactionResponse = zod.object({
  * @summary List all memory collections
  */
 export const GetMemoryCollectionsResponseItem = zod.object({
+  "coverAccessUrl": zod.string().nullish(),
   "id": zod.number(),
   "userId": zod.number(),
   "name": zod.string(),
@@ -3156,6 +3336,7 @@ export const CreateMemoryCollectionBody = zod.object({
 })
 
 export const CreateMemoryCollectionResponse = zod.object({
+  "coverAccessUrl": zod.string().nullish(),
   "id": zod.number(),
   "userId": zod.number(),
   "name": zod.string(),
@@ -3176,6 +3357,7 @@ export const GetMemoryCollectionParams = zod.object({
 })
 
 export const GetMemoryCollectionResponse = zod.object({
+  "coverAccessUrl": zod.string().nullish(),
   "id": zod.number(),
   "userId": zod.number(),
   "name": zod.string(),
@@ -3204,6 +3386,7 @@ export const UpdateMemoryCollectionBody = zod.object({
 })
 
 export const UpdateMemoryCollectionResponse = zod.object({
+  "coverAccessUrl": zod.string().nullish(),
   "id": zod.number(),
   "userId": zod.number(),
   "name": zod.string(),
@@ -3236,6 +3419,9 @@ export const GetCollectionItemsParams = zod.object({
 })
 
 export const GetCollectionItemsResponseItem = zod.object({
+  "mediaAccessUrl": zod.string().nullish(),
+  "mediaContentType": zod.string().nullish(),
+  "vaultItemId": zod.number().nullish(),
   "id": zod.number(),
   "collectionId": zod.number(),
   "mediaUrl": zod.string(),
@@ -3254,14 +3440,18 @@ export const CreateCollectionItemParams = zod.object({
   "id": zod.coerce.number()
 })
 
-export const CreateCollectionItemBody = zod.object({
-  "mediaUrl": zod.string(),
+export const CreateCollectionItemBody = zod.union([zod.unknown(),zod.unknown()]).and(zod.object({
+  "vaultItemId": zod.number().optional(),
+  "mediaUrl": zod.string().optional(),
   "type": zod.enum(['photo', 'voice']).optional(),
   "caption": zod.string().optional(),
   "sortOrder": zod.number().optional()
-})
+}))
 
 export const CreateCollectionItemResponse = zod.object({
+  "mediaAccessUrl": zod.string().nullish(),
+  "mediaContentType": zod.string().nullish(),
+  "vaultItemId": zod.number().nullish(),
   "id": zod.number(),
   "collectionId": zod.number(),
   "mediaUrl": zod.string(),
@@ -3302,6 +3492,9 @@ export const UpdateCollectionItemBody = zod.object({
 })
 
 export const UpdateCollectionItemResponse = zod.object({
+  "mediaAccessUrl": zod.string().nullish(),
+  "mediaContentType": zod.string().nullish(),
+  "vaultItemId": zod.number().nullish(),
   "id": zod.number(),
   "collectionId": zod.number(),
   "mediaUrl": zod.string(),
@@ -3455,6 +3648,10 @@ export const SendAnthropicMessageResponse = zod.unknown()
 /**
  * @summary Get personalized life coach insights based on habits, intentions, and streaks
  */
+export const GetAnthropicCoachInsightsQueryParams = zod.object({
+  "refresh": zod.coerce.boolean().optional().describe('Generate a new insight using one of three daily calls')
+})
+
 export const GetAnthropicCoachInsightsResponse = zod.object({
   "insights": zod.string(),
   "streakDays": zod.number(),

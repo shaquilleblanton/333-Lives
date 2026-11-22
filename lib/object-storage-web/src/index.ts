@@ -1,2 +1,3 @@
 export { ObjectUploader } from "./ObjectUploader";
-export { useUpload } from "./use-upload";
+export { useUpload, buildUploadUrlRequest } from "./use-upload";
+export type { UploadFeature } from "./use-upload";

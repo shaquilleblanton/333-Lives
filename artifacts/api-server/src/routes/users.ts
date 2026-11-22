@@ -8,6 +8,7 @@ import { db } from "@workspace/db";
 import {
   accountDeletionsTable,
   cleanupArchiveTable,
+  familyInviteAttemptTable,
   collectionItemsTable,
   familyMembersTable,
   legacyLettersTable,
@@ -76,6 +77,10 @@ async function collectAccountMedia(userId: number, avatarUrl: string | null): Pr
 
   const objectPaths = new Set<string>();
   const vaultPaths = new Set<string>();
+  const archived = await db.select({ original: cleanupArchiveTable.originalRow }).from(cleanupArchiveTable).where(and(
+    eq(cleanupArchiveTable.sourceTable, "vault_items"), sql`${cleanupArchiveTable.originalRow}->>'user_id' = ${String(userId)}`,
+  ));
+  for (const row of archived) if (typeof row.original.file_url === "string") vaultPaths.add(row.original.file_url);
   collectPath(objectPaths, avatarUrl);
   for (const row of voiceMemos) collectPath(objectPaths, row.objectPath);
   for (const row of messages) collectPath(objectPaths, row.audioUrl);
@@ -207,6 +212,7 @@ router.delete("/users/me", async (req, res) => {
   try {
     media = await collectAccountMedia(user.id, user.avatarUrl);
     await db.transaction(async (tx) => {
+      await tx.delete(familyInviteAttemptTable).where(eq(familyInviteAttemptTable.key, `circle:${user.id}`));
       // The cleanup journal must not outlive an account's erasure.
       await tx.delete(cleanupArchiveTable).where(sql`
         ${cleanupArchiveTable.originalRow}->>'user_id'=${String(user.id)}

@@ -73,7 +73,7 @@ export const writeGuards: RequestHandler = async (req, res, next) => {
     if (path === "/users/me") media.push(["avatarUrl", "image"]);
     if (/^\/(?:people|family-members)(?:\/[^/]+)?$/.test(path)) media.push(["photoUrl", "image"]);
     if (/^\/memory-collections(?:\/[^/]+)?$/.test(path)) media.push(["coverUrl", "image"]);
-    if (/^\/memory-collections\/[^/]+\/items$/.test(path)) media.push(["mediaUrl", req.body?.type === "voice" ? "audio" : "image"]);
+    if (/^\/memory-collections\/[^/]+\/items$/.test(path) && !req.body?.vaultItemId) media.push(["mediaUrl", req.body?.type === "voice" ? "audio" : "image"]);
     if (path === "/pulse/posts") media.push(["mediaUrl", req.body?.type === "voice" ? "audio" : "image"]);
     if (path === "/voice-memos") media.push(["objectPath", "audio"]);
     if (path.startsWith("/story-answers/")) media.push(["audioUrl", "audio"]);

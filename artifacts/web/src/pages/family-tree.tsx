@@ -37,6 +37,8 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
+import { mediaSrc } from "@/lib/media";
+import { SignedImg } from "@/components/signed-media";
 
 type Relation = "parent" | "child" | "sibling" | "grandparent" | "grandchild" | "aunt_uncle" | "cousin" | "ancestor" | "chosen_family" | "other";
 type ViewMode = "tree" | "list";
@@ -80,7 +82,7 @@ function getInitials(name: string) {
 }
 
 function photoSrc(path: string) {
-  return `/api/storage${path}`;
+  return mediaSrc(null, path);
 }
 
 function RelationBadge({ relation }: { relation: string }) {
@@ -124,7 +126,7 @@ function MemberCard({ member, onClick }: { member: FamilyMember; onClick: () => 
           isInMemory ? "bg-primary/10 border-primary/30 text-primary" : "bg-muted/50 border-border text-foreground group-hover:border-primary/30"
         )}>
           {member.photoUrl
-            ? <img src={photoSrc(member.photoUrl)} alt={member.name} className="w-full h-full object-cover" />
+            ? <SignedImg accessUrl={member.photoAccessUrl} legacyPath={member.photoUrl} mediaRef={{ resource: "family-member", id: member.id }} alt={member.name} className="w-full h-full object-cover" />
             : getInitials(member.name)
           }
         </div>
@@ -269,7 +271,7 @@ function MemberDetail({ member, onEdit, onClose, onDelete }: {
               isInMemory ? "bg-primary/10 border-primary/30 text-primary" : "bg-muted/50 border-border text-foreground"
             )}>
               {member.photoUrl
-                ? <img src={photoSrc(member.photoUrl)} alt={member.name} className="w-full h-full object-cover" />
+                ? <SignedImg accessUrl={member.photoAccessUrl} legacyPath={member.photoUrl} mediaRef={{ resource: "family-member", id: member.id }} alt={member.name} className="w-full h-full object-cover" />
                 : getInitials(member.name)
               }
             </div>
@@ -452,7 +454,7 @@ function MemberFormDialog({ open, onOpenChange, member }: {
   const qc = useQueryClient();
   const createMember = useCreateFamilyMember();
   const updateMember = useUpdateFamilyMember();
-  const { uploadFile } = useUpload();
+  const { uploadFile } = useUpload({ feature: "family" });
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
 

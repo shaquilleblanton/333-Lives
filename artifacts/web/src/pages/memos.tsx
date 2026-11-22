@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { useRecorder } from "@/contexts/recorder-context";
+import { playSignedAudio } from "@/components/signed-media";
 
 function formatClock(totalSeconds: number) {
   const m = Math.floor(totalSeconds / 60);
@@ -64,7 +65,7 @@ export default function Memos() {
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: getGetVoiceMemosQueryKey() });
 
-  const togglePlay = (memo: VoiceMemo) => {
+  const togglePlay = async (memo: VoiceMemo) => {
     if (playingId === memo.id) {
       audioRef.current?.pause();
       audioRef.current = null;
@@ -72,21 +73,16 @@ export default function Memos() {
       return;
     }
     audioRef.current?.pause();
-    const audio = new Audio(`/api/storage${memo.objectPath}`);
+    // Fresh signed URL (re-minted when older than the 1h token); one retry on failure.
+    const audio = await playSignedAudio(memo.playbackUrl, memo.objectPath, { resource: "memo", id: memo.id });
+    if (!audio) {
+      setPlayingId(null);
+      toast({ variant: "destructive", title: "Playback failed", description: "We couldn't stream this memo." });
+      return;
+    }
     audioRef.current = audio;
     audio.onended = () => setPlayingId(null);
-    audio.onerror = () => {
-      setPlayingId(null);
-      toast({
-        variant: "destructive",
-        title: "Playback failed",
-        description: "We couldn't stream this memo.",
-      });
-    };
-    audio.play().then(
-      () => setPlayingId(memo.id),
-      () => setPlayingId(null),
-    );
+    setPlayingId(memo.id);
   };
 
   const startRename = (memo: VoiceMemo) => {

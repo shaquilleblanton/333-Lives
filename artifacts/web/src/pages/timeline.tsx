@@ -21,6 +21,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { SignedImg, openSignedMedia } from "@/components/signed-media";
 import {
   Plus, Pencil, Trash2, Loader2, GraduationCap, Briefcase, Users,
   Heart, Home, Plane, CloudRain, Trophy, Handshake, Sparkles, Circle,
@@ -298,7 +299,7 @@ export default function Timeline() {
                               {(event.mediaUrls as MediaAttachment[]).length > 0 && !isExpanded && (
                                 <div className="flex items-center gap-2 mt-3 flex-wrap">
                                   {(event.mediaUrls as MediaAttachment[]).slice(0, 4).map((m, i) => (
-                                    <MediaThumbnail key={i} media={m} />
+                                    <MediaThumbnail key={i} media={m} eventId={event.id} index={i} />
                                   ))}
                                   {(event.mediaUrls as MediaAttachment[]).length > 4 && (
                                     <span className="text-xs font-subheading text-muted-foreground">+{(event.mediaUrls as MediaAttachment[]).length - 4} more</span>
@@ -317,7 +318,7 @@ export default function Timeline() {
                                   <p className="text-xs font-subheading text-muted-foreground mb-2 uppercase tracking-wider">Media</p>
                                   <div className="flex flex-wrap gap-3">
                                     {(event.mediaUrls as MediaAttachment[]).map((m, i) => (
-                                      <MediaThumbnail key={i} media={m} large />
+                                      <MediaThumbnail key={i} media={m} eventId={event.id} index={i} large />
                                     ))}
                                   </div>
                                 </div>
@@ -340,18 +341,19 @@ export default function Timeline() {
   );
 }
 
-function MediaThumbnail({ media, large }: { media: MediaAttachment; large?: boolean }) {
+function MediaThumbnail({ media, eventId, index, large }: { media: MediaAttachment; eventId: number; index: number; large?: boolean }) {
   const size = large ? "w-24 h-24" : "w-12 h-12";
   const iconSize = large ? "w-6 h-6" : "w-4 h-4";
-  const apiBase = "";
+  const ref = { resource: "life-event" as const, id: eventId, index };
+  const open = () => { void openSignedMedia(media.accessUrl, media.objectPath, ref); };
 
   if (media.type === "photo") {
     return (
-      <a href={`${apiBase}/api/storage${media.objectPath}`} target="_blank" rel="noopener noreferrer"
+      <button type="button" onClick={open} data-testid={`timeline-media-${eventId}-${index}`}
         className={cn(size, "rounded-lg overflow-hidden border border-border/50 shrink-0 bg-muted/40 block")} title={media.name}>
-        <img src={`${apiBase}/api/storage${media.objectPath}`} alt={media.name} className="w-full h-full object-cover"
-          onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
-      </a>
+        <SignedImg accessUrl={media.accessUrl} legacyPath={media.objectPath} mediaRef={ref} alt={media.name} className="w-full h-full object-cover"
+          fallback={<FileText className={cn(iconSize, "m-auto text-muted-foreground")} />} />
+      </button>
     );
   }
 
@@ -359,12 +361,12 @@ function MediaThumbnail({ media, large }: { media: MediaAttachment; large?: bool
   const label = media.name.length > 16 ? media.name.slice(0, 14) + "…" : media.name;
 
   return (
-    <a href={`${apiBase}/api/storage${media.objectPath}`} target="_blank" rel="noopener noreferrer"
+    <button type="button" onClick={open} data-testid={`timeline-media-${eventId}-${index}`}
       className={cn(size, "rounded-lg border border-border/50 bg-muted/40 flex flex-col items-center justify-center gap-1 text-muted-foreground hover:text-primary hover:border-primary/40 transition-colors shrink-0")}
       title={media.name}>
       <Icon className={iconSize} />
       {large && <span className="text-[10px] font-subheading text-center leading-tight px-1">{label}</span>}
-    </a>
+    </button>
   );
 }
 
@@ -393,6 +395,7 @@ function EventFormDialog({ open, onOpenChange, editingEvent }: {
   const chunksRef = useRef<Blob[]>([]);
 
   const { uploadFile } = useUpload({
+    feature: "life-event",
     onSuccess: (res) => {
       setMediaUrls((prev) => [
         ...prev,
@@ -475,7 +478,7 @@ function EventFormDialog({ open, onOpenChange, editingEvent }: {
     } else {
       // For voice/doc files: use requestUploadUrl directly for correct type labeling
       setIsUploading(true);
-      requestUploadUrl({ name: file.name, size: file.size, contentType: file.type })
+      requestUploadUrl({ name: file.name, size: file.size, contentType: file.type, feature: "life-event" })
         .then(async (res) => {
           await fetch(res.uploadURL, { method: "PUT", headers: { "Content-Type": file.type }, body: file });
           setMediaUrls((prev) => [...prev, { type, objectPath: res.objectPath, name: file.name }]);
@@ -515,7 +518,7 @@ function EventFormDialog({ open, onOpenChange, editingEvent }: {
     try {
       const ext = blob.type.includes("ogg") ? "ogg" : "webm";
       const name = `voice-note-${Date.now()}.${ext}`;
-      const res = await requestUploadUrl({ name, size: blob.size, contentType: blob.type });
+      const res = await requestUploadUrl({ name, size: blob.size, contentType: blob.type, feature: "life-event" });
       await fetch(res.uploadURL, { method: "PUT", headers: { "Content-Type": blob.type }, body: blob });
       setMediaUrls((prev) => [...prev, { type: "voice", objectPath: res.objectPath, name }]);
       toast({ title: "Voice note saved" });

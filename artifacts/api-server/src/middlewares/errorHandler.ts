@@ -28,14 +28,20 @@ export function globalErrorHandler(
     err instanceof Error ? err.message : "Invalid request";
 
   if (status >= 500) {
-    Sentry.captureException(err);
+    Sentry.captureException(err, (scope) => {
+      scope.addEventProcessor((event) => {
+        if (event.request) event.request = { ...event.request, url: event.request.url?.split("?")[0], query_string: undefined };
+        return event;
+      });
+      return scope;
+    });
     logger.error(
-      { err, method: req.method, url: req.url },
+      { err, method: req.method, url: req.url.split("?")[0] },
       "Unhandled server error",
     );
   } else {
     logger.warn(
-      { err, method: req.method, url: req.url },
+      { err, method: req.method, url: req.url.split("?")[0] },
       "Client error",
     );
   }

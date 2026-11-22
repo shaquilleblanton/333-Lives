@@ -1,0 +1,97 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { z } from "zod/v4";
+import { db } from "@workspace/db";
+import { eq } from "drizzle-orm";
+import { voiceMemosTable, peopleTable, familyMembersTable, memoryCollectionsTable, collectionItemsTable, storyAnswersTable, lifeEventsTable, pulsePostsTable, usersTable, vaultItemsTable } from "@workspace/db/schema";
+import { HttpError } from "./params";
+import { inCircle, hasFamilyAccess } from "./circle-access";
+
+export const mediaReferenceSchema = z.object({
+  resource: z.enum(["memo", "person", "family-member", "collection", "collection-item", "story-answer", "life-event", "pulse-post", "avatar", "vault"]),
+  id: z.number().int().positive(), index: z.number().int().min(0).max(9).optional(),
+});
+export type MediaReference = z.infer<typeof mediaReferenceSchema>;
+const claimsSchema = mediaReferenceSchema.extend({ viewer: z.number().int().positive(), exp: z.number().int() });
+function signature(payload: string): Buffer {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) throw new HttpError(503, "Media playback is temporarily unavailable.");
+  const key = createHmac("sha256", secret).update("333lives-media-capability-v1").digest();
+  return createHmac("sha256", key).update(payload).digest();
+}
+export function mediaAccess(reference: MediaReference, viewer: number, now = Date.now()) {
+  const exp = Math.floor(now / 1000) + 3600;
+  const payload = Buffer.from(JSON.stringify({ ...reference, viewer, exp })).toString("base64url");
+  return { url: `/api/media/stream?token=${payload}.${signature(payload).toString("base64url")}`, expiresAt: new Date(exp * 1000).toISOString() };
+}
+export function readMediaToken(token: string, now = Date.now()) {
+  if (token.length > 2048) throw new HttpError(403, "Invalid media link.");
+  const [payload, signed, extra] = token.split(".");
+  if (!payload || !signed || extra) throw new HttpError(403, "Invalid media link.");
+  const actual = Buffer.from(signed, "base64url");
+  const expected = signature(payload);
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) throw new HttpError(403, "Invalid media link.");
+  let data: unknown;
+  try { data = JSON.parse(Buffer.from(payload, "base64url").toString()); } catch { throw new HttpError(403, "Invalid media link."); }
+  const claims = claimsSchema.safeParse(data);
+  if (!claims.success || claims.data.exp <= Math.floor(now / 1000) || claims.data.exp > Math.floor(now / 1000) + 3600) throw new HttpError(403, "This media link has expired. Refresh and try again.");
+  return claims.data;
+}
+export type ResolvedMedia = { path: string; owner: number; vaultId?: number; contentType?: string | null; size?: number };
+export async function resolveMedia(ref: MediaReference, viewer: number): Promise<ResolvedMedia> {
+  const absent = () => new HttpError(404, "Media not found");
+  const own = (owner: number) => { if (owner !== viewer) throw new HttpError(403, "You do not have access to this media."); };
+  switch (ref.resource) {
+    case "memo": {
+      const [r] = await db.select().from(voiceMemosTable).where(eq(voiceMemosTable.id, ref.id));
+      if (!r) throw absent(); own(r.userId); return { path: r.objectPath, owner: r.userId };
+    }
+    case "person": {
+      const [r] = await db.select().from(peopleTable).where(eq(peopleTable.id, ref.id));
+      if (!r?.photoUrl) throw absent(); own(r.userId); return { path: r.photoUrl, owner: r.userId };
+    }
+    case "family-member": {
+      const [r] = await db.select().from(familyMembersTable).where(eq(familyMembersTable.id, ref.id));
+      if (!r?.photoUrl) throw absent(); own(r.userId); return { path: r.photoUrl, owner: r.userId };
+    }
+    case "collection": {
+      const [r] = await db.select().from(memoryCollectionsTable).where(eq(memoryCollectionsTable.id, ref.id));
+      if (!r?.coverUrl) throw absent(); own(r.userId); return { path: r.coverUrl, owner: r.userId };
+    }
+    case "collection-item": {
+      const [r] = await db.select().from(collectionItemsTable).where(eq(collectionItemsTable.id, ref.id));
+      if (!r) throw absent();
+      const [parent] = await db.select().from(memoryCollectionsTable).where(eq(memoryCollectionsTable.id, r.collectionId));
+      if (!parent) throw absent(); own(parent.userId);
+      if (r.vaultItemId) return resolveMedia({ resource: "vault", id: r.vaultItemId }, viewer);
+      return { path: r.mediaUrl, owner: parent.userId };
+    }
+    case "story-answer": {
+      const [r] = await db.select().from(storyAnswersTable).where(eq(storyAnswersTable.id, ref.id));
+      if (!r?.audioUrl) throw absent(); own(r.userId); return { path: r.audioUrl, owner: r.userId };
+    }
+    case "life-event": {
+      const [r] = await db.select().from(lifeEventsTable).where(eq(lifeEventsTable.id, ref.id));
+      if (!r) throw absent(); own(r.userId);
+      const media = r.mediaUrls?.[ref.index ?? 0];
+      if (!media?.objectPath) throw absent(); return { path: media.objectPath, owner: r.userId };
+    }
+    case "pulse-post": {
+      const [r] = await db.select().from(pulsePostsTable).where(eq(pulsePostsTable.id, ref.id));
+      if (!r?.mediaUrl || (!r.isPersistent && r.expiresAt && r.expiresAt <= new Date())) throw absent();
+      if (!(await inCircle(viewer, r.userId))) throw new HttpError(403, "This post is no longer available to you.");
+      return { path: r.mediaUrl, owner: r.userId };
+    }
+    case "avatar": {
+      const [r] = await db.select().from(usersTable).where(eq(usersTable.id, ref.id));
+      if (!r?.avatarUrl) throw absent();
+      if (!(await inCircle(viewer, r.id))) throw new HttpError(403, "This photo is not available.");
+      return { path: r.avatarUrl, owner: r.id };
+    }
+    case "vault": {
+      const [r] = await db.select().from(vaultItemsTable).where(eq(vaultItemsTable.id, ref.id));
+      if (!r?.fileUrl) throw absent();
+      if (r.userId !== viewer && (r.visibility !== "family" || !(await hasFamilyAccess(viewer, r.userId)))) throw new HttpError(403, "This Vault file is not available to you.");
+      return { path: r.fileUrl, owner: r.userId, vaultId: r.id, contentType: r.mimeType, size: r.sizeBytes ?? undefined };
+    }
+  }
+}

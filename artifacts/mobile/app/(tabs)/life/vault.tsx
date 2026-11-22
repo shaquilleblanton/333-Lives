@@ -39,6 +39,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
+import { signedMedia } from "@/utils/signedMedia";
 
 type VaultCategory = "document" | "photo" | "journal" | "voice_note" | "important_info"
   | "final_letter" | "will" | "insurance" | "medical_directive" | "funeral_wishes" | "digital_assets";
@@ -459,20 +460,27 @@ export default function VaultScreen() {
     }
   }
 
-  async function handleOpenFile(item: { id: number; name: string; fileUrl?: string | null; mimeType?: string | null }) {
-    if (!item.fileUrl) return;
+  async function handleOpenFile(item: { id: number; name: string; fileUrl?: string | null; fileAccessUrl?: string | null; mimeType?: string | null }, isFamilyItem = false) {
+    if (!item.fileUrl && !item.fileAccessUrl && !isFamilyItem) return;
     let localUri: string | null = null;
     try {
-      const token = await getToken();
-      if (!token) throw new Error("Please sign in again to open this file.");
       if (!cacheDirectory) throw new Error("Device storage is unavailable.");
-      const downloadUrl = `${getBaseUrl()}${getGetVaultFileUrl(item.id)}`;
       const ext = getExtFromMime(item.mimeType);
       const safeName = (item.name || "vault_file").replace(/[^a-zA-Z0-9._-]/g, "_");
       localUri = `${cacheDirectory}vault-${item.id}-${Date.now()}-${safeName}${ext}`;
-      const downloaded = await downloadAsync(downloadUrl, localUri, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      // Prefer a signed 1h URL (re-minted when stale; works for family-shared items).
+      const signed = await signedMedia.fresh(item.fileAccessUrl, undefined, { resource: "vault", id: item.id }, !item.fileAccessUrl);
+      let downloaded;
+      if (signed) {
+        downloaded = await downloadAsync(signed, localUri);
+      } else {
+        // Authenticated endpoint (Bearer), never an unauthenticated object URL.
+        const token = await getToken();
+        if (!token) throw new Error("Please sign in again to open this file.");
+        downloaded = await downloadAsync(`${getBaseUrl()}${getGetVaultFileUrl(item.id)}`, localUri, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      }
       if (downloaded.status < 200 || downloaded.status >= 300) {
         throw new Error(`Secure download failed (${downloaded.status}).`);
       }
@@ -679,7 +687,7 @@ export default function VaultScreen() {
                   <ItemCard key={item.id} item={item} colors={colors}
                     onEdit={() => openEditItem(item)}
                     onDelete={() => confirmDeleteItem(item)}
-                    onOpen={item.fileUrl ? () => handleOpenFile(item) : undefined}
+                    onOpen={item.fileUrl || item.fileAccessUrl ? () => handleOpenFile(item) : undefined}
                   />
                 ))}
               </View>
@@ -913,7 +921,7 @@ export default function VaultScreen() {
             ) : (
               <View style={{ gap: 10 }}>
                 {(familyItems as VaultFamilyItem[]).map(item => (
-                  <FamilyItemCard key={item.id} item={item} colors={colors} onOpen={() => handleOpenFile(item)} />
+                  <FamilyItemCard key={item.id} item={item} colors={colors} onOpen={() => handleOpenFile(item, true)} />
                 ))}
               </View>
             )}

@@ -1,5 +1,7 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { Readable } from "stream";
+import { db, mediaUploadsTable } from "@workspace/db";
+import { uploadDeclaration } from "../lib/upload-limits";
 import { inputPolicy } from "../middlewares/inputPolicy";
 import {
   CleanupLegacyLetterUploadBody,
@@ -10,7 +12,6 @@ import {
 import { ObjectStorageService, ObjectNotFoundError } from "../lib/objectStorage";
 import { getObjectAclPolicy, ObjectPermission } from "../lib/objectAcl";
 import { requireAuth, getUserId } from "../middlewares/auth";
-import { db } from "@workspace/db";
 import {
   collectionItemsTable,
   familyMembersTable,
@@ -66,6 +67,7 @@ router.post("/storage/uploads/request-url", requireAuth, inputPolicy, async (req
     return;
   }
 
+  const limits = uploadDeclaration(parsed.data.size, parsed.data.contentType, parsed.data.feature, parsed.data.purpose);
   try {
     const { name, size, contentType } = parsed.data;
 
@@ -74,6 +76,7 @@ router.post("/storage/uploads/request-url", requireAuth, inputPolicy, async (req
       parsed.data.purpose,
     );
     const objectPath = objectStorageService.normalizeObjectEntityPath(uploadURL);
+    await db.insert(mediaUploadsTable).values({ userId: getUserId(req), objectPath, declaredSize: size, ...limits });
 
     res.json(
       RequestUploadUrlResponse.parse({

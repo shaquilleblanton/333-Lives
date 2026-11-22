@@ -1,4 +1,5 @@
 import { useState, useRef } from "react";
+import { SignedAudio, SignedImg, openSignedMedia } from "@/components/signed-media";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useGetPulseFeed,
@@ -142,6 +143,7 @@ function PostComposer({ onSuccess }: { onSuccess: () => void }) {
   const chunksRef = useRef<Blob[]>([]);
 
   const { uploadFile } = useUpload({
+    feature: "pulse",
     onSuccess: (res) => {
       setPendingMedia({ type: "photo", objectPath: res.objectPath });
       setIsUploading(false);
@@ -182,7 +184,7 @@ function PostComposer({ onSuccess }: { onSuccess: () => void }) {
     try {
       const ext = blob.type.includes("ogg") ? "ogg" : "webm";
       const name = `pulse-voice-${Date.now()}.${ext}`;
-      const res = await requestUploadUrl({ name, size: blob.size, contentType: blob.type });
+      const res = await requestUploadUrl({ name, size: blob.size, contentType: blob.type, feature: "pulse" });
       await fetch(res.uploadURL, { method: "PUT", headers: { "Content-Type": blob.type }, body: blob });
       setPendingMedia({ type: "voice", objectPath: res.objectPath });
       toast({ title: "Voice note ready" });
@@ -318,8 +320,9 @@ function PostCard({
         {/* Author + time */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-full bg-primary/15 border border-primary/20 flex items-center justify-center font-serif text-sm text-primary shrink-0">
-              {getInitials(post.authorName)}
+            <div className="w-9 h-9 rounded-full overflow-hidden bg-primary/15 border border-primary/20 flex items-center justify-center font-serif text-sm text-primary shrink-0">
+              <SignedImg accessUrl={post.authorAvatarAccessUrl} mediaRef={post.authorAvatarAccessUrl ? { resource: "avatar", id: post.userId } : null}
+                alt="" className="w-full h-full object-cover" fallback={getInitials(post.authorName)} />
             </div>
             <div>
               <p className="text-sm font-subheading font-medium text-foreground">{post.authorName}</p>
@@ -346,16 +349,17 @@ function PostCard({
           <p className="text-sm font-subheading text-foreground/90 leading-relaxed whitespace-pre-wrap">{post.content}</p>
         )}
         {post.mediaUrl && post.type === "photo" && (
-          <a href={`/api${post.mediaUrl}`} target="_blank" rel="noopener noreferrer"
-            className="block rounded-xl overflow-hidden border border-border/40 bg-muted/30">
-            <img src={`/api${post.mediaUrl}`} alt="Post photo" className="w-full max-h-64 object-cover"
-              onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
-          </a>
+          <button type="button" data-testid={`pulse-photo-${post.id}`}
+            onClick={() => { void openSignedMedia(post.mediaAccessUrl, `/api${post.mediaUrl}`, { resource: "pulse-post", id: post.id }); }}
+            className="block w-full rounded-xl overflow-hidden border border-border/40 bg-muted/30">
+            <SignedImg accessUrl={post.mediaAccessUrl} legacyPath={`/api${post.mediaUrl}`} mediaRef={{ resource: "pulse-post", id: post.id }}
+              alt="Post photo" className="w-full max-h-64 object-cover" />
+          </button>
         )}
         {post.mediaUrl && post.type === "voice" && (
           <div className="flex items-center gap-3 p-3 bg-muted/30 rounded-xl border border-border/40">
             <Mic className="w-4 h-4 text-primary shrink-0" />
-            <audio controls src={`/api${post.mediaUrl}`} className="flex-1 h-8" />
+            <SignedAudio controls accessUrl={post.mediaAccessUrl} legacyPath={`/api${post.mediaUrl}`} mediaRef={{ resource: "pulse-post", id: post.id }} className="flex-1 h-8" />
           </div>
         )}
 

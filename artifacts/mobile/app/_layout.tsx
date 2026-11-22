@@ -21,7 +21,7 @@ import { ClerkLoaded, ClerkLoading, ClerkProvider } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { setBaseUrl } from "@workspace/api-client-react";
-import { Redirect, Stack, useRouter } from "expo-router";
+import { Redirect, Stack, usePathname } from "expo-router";
 import * as Sentry from "@sentry/react-native";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect, useState } from "react";
@@ -55,6 +55,9 @@ const queryClient = new QueryClient();
 function RootLayoutNav() {
   const [onboardingChecked, setOnboardingChecked] = useState(false);
   const [hasSeenOnboarding, setHasSeenOnboarding] = useState(false);
+  const pathname = usePathname();
+  // Invite deep links must survive first launch, so skip the tour redirect there.
+  const onInvite = pathname?.startsWith("/invite") ?? false;
 
   useEffect(() => {
     AsyncStorage.getItem("hasSeenOnboarding")
@@ -74,7 +77,7 @@ function RootLayoutNav() {
 
   return (
     <>
-      {!hasSeenOnboarding && <Redirect href={"/onboarding" as any} />}
+      {!hasSeenOnboarding && !onInvite && <Redirect href={"/onboarding" as any} />}
       <Stack screenOptions={{ headerBackTitle: "Back" }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
@@ -82,6 +85,8 @@ function RootLayoutNav() {
         <Stack.Screen name="day-detail" options={{ headerShown: false }} />
         <Stack.Screen name="help" options={{ headerShown: false }} />
         <Stack.Screen name="instructions" options={{ headerShown: false }} />
+        <Stack.Screen name="invite/[token]" options={{ headerShown: false }} />
+        <Stack.Screen name="invite/index" options={{ headerShown: false }} />
       </Stack>
     </>
   );

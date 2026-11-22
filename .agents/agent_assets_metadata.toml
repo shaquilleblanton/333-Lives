@@ -428,3 +428,17 @@ mtime_ms = 1795386794052
 storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:f20274bb-315d-4596-94ff-37f419304b95/e9a3fd4e-1b02-4f81-bf63-80df6a8b18ef/766f8740-bee4-4781-a6c9-060736950a1e"
 storage_version_token = "1795386934374266"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "7J0LF2tljOcKKI6kR_xAN"
+uri = "file://docs/phase3a-report.md"
+type = "text"
+title = "Phase 3A full implementation report"
+description = "C1–C9 and D1–D6, all 113 changed files, 505 passing tests, decisions, required Vault key and production rollout steps."
+logical_id = "e21cfffa-6143-45fe-8d25-71a6b3619352"
+content_hash = "sha256:1918ce4448ac6e9ccc3751d0d02c77fa40632d8f1911550039c75b376b840d35"
+size = 29473
+mtime_ms = 1795390693608
+storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:f20274bb-315d-4596-94ff-37f419304b95/e21cfffa-6143-45fe-8d25-71a6b3619352/4c60c3cf-d1a2-42cc-b704-167b44dfe3de"
+storage_version_token = "1795390736759086"
+content_type = "text/markdown"

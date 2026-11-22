@@ -22,6 +22,7 @@ const FEATURES: FeatureItem[] = [
   { key: "tasks",      label: "Tasks",           sub: "What needs doing",         icon: "check-square", route: "life/tasks",          accent: "primary" },
   { key: "gratitude",  label: "Gratitude",        sub: "Count your blessings",     icon: "heart",        route: "life/gratitude",       accent: "rose" },
   { key: "people",     label: "My Circle",        sub: "People who shaped you",    icon: "users",        route: "life/people",          accent: "secondary" },
+  { key: "circles",    label: "Chosen Family",    sub: "Private groups & invites", icon: "link",         route: "life/circles",         accent: "primary" },
   { key: "growth",     label: "Growth Hub",       sub: "Habits, goals & journal",  icon: "trending-up",  route: "life/growth",          accent: "accent" },
   { key: "pulse",      label: "What's Good",      sub: "Your circle's pulse",      icon: "zap",          route: "pulse",                accent: "amber" },
   { key: "memories",   label: "Memories",         sub: "Your life in albums",      icon: "image",        route: "memories",             accent: "sky" },

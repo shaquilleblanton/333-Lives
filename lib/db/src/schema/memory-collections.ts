@@ -3,6 +3,7 @@ import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
 import { peopleTable } from "./people";
+import { vaultItemsTable } from "./vault";
 
 export const memoryCollectionsTable = pgTable("memory_collections", {
   id: serial("id").primaryKey(),
@@ -17,6 +18,7 @@ export const memoryCollectionsTable = pgTable("memory_collections", {
 }, t => [index("memory_collections_user_idx").on(t.userId)]);
 
 export const collectionItemsTable = pgTable("collection_items", {
+  vaultItemId: integer("vault_item_id").references(() => vaultItemsTable.id, { onDelete: "cascade" }),
   id: serial("id").primaryKey(),
   collectionId: integer("collection_id").notNull().references(() => memoryCollectionsTable.id, { onDelete: "cascade" }),
   mediaUrl: text("media_url").notNull(),

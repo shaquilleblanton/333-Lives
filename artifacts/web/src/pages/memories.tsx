@@ -48,9 +48,17 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { mediaSrc } from "@/lib/media";
+import { SignedAudio, SignedImg, openSignedMedia } from "@/components/signed-media";
+import { signedMedia } from "@/lib/signed-media-core";
 
-function storageUrl(objectPath: string) {
-  return `/api/storage${objectPath}`;
+
+function itemKind(item: { type: string; mediaContentType?: string | null }): "image" | "audio" | "document" {
+  const ct = item.mediaContentType ?? "";
+  if (ct.startsWith("image/")) return "image";
+  if (ct.startsWith("audio/")) return "audio";
+  if (ct) return "document";
+  return item.type === "voice" ? "audio" : "image";
 }
 
 // ─── Album Grid ─────────────────────────────────────────────────────────────
@@ -168,8 +176,10 @@ function AlbumCard({
     >
       <div className="relative h-40 bg-muted/30 overflow-hidden">
         {collection.coverUrl ? (
-          <img
-            src={storageUrl(collection.coverUrl)}
+          <SignedImg
+            accessUrl={collection.coverAccessUrl}
+            legacyPath={collection.coverUrl}
+            mediaRef={{ resource: "collection", id: collection.id }}
             alt={collection.name}
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
           />
@@ -224,6 +234,7 @@ function AlbumView({ collection, onBack }: { collection: MemoryCollection; onBac
   const reorderItems = useReorderCollectionItems();
 
   const { uploadFile, isUploading } = useUpload({
+    feature: "memory",
     onError: () => toast({ variant: "destructive", title: "Upload failed", description: "Couldn't upload that file. Please try again." }),
   });
 
@@ -260,7 +271,8 @@ function AlbumView({ collection, onBack }: { collection: MemoryCollection; onBac
     createItem.mutate(
       {
         id: collection.id,
-        data: { mediaUrl: vaultItem.fileUrl, type, sortOrder: (items?.length ?? 0) },
+        // Server resolves the file-backed Vault item; no URL is copied.
+        data: { vaultItemId: vaultItem.id, type, sortOrder: (items?.length ?? 0) },
       },
       {
         onSuccess: () => { invalidate(); setVaultPickerOpen(false); },
@@ -386,8 +398,8 @@ function AlbumView({ collection, onBack }: { collection: MemoryCollection; onBac
               )}
             >
               <button className="w-full h-full" onClick={() => setLightboxIndex(idx)}>
-                {item.type === "photo" ? (
-                  <img src={storageUrl(item.mediaUrl)} alt={item.caption ?? ""} className="w-full h-full object-cover" />
+                {itemKind(item) === "image" ? (
+                  <SignedImg accessUrl={item.mediaAccessUrl} legacyPath={item.mediaUrl} mediaRef={{ resource: "collection-item", id: item.id }} alt={item.caption ?? ""} className="w-full h-full object-cover" />
                 ) : (
                   <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-muted/50">
                     <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center">
@@ -483,12 +495,17 @@ function AlbumView({ collection, onBack }: { collection: MemoryCollection; onBac
             </button>
           )}
           <div className="flex flex-col items-center gap-4 max-w-4xl max-h-screen p-8" onClick={e => e.stopPropagation()}>
-            {lightboxItem.type === "photo" ? (
-              <img src={storageUrl(lightboxItem.mediaUrl)} alt={lightboxItem.caption ?? ""} className="max-h-[75vh] max-w-full rounded-lg object-contain" />
+            {itemKind(lightboxItem) === "image" ? (
+              <SignedImg accessUrl={lightboxItem.mediaAccessUrl} legacyPath={lightboxItem.mediaUrl} mediaRef={{ resource: "collection-item", id: lightboxItem.id }} alt={lightboxItem.caption ?? ""} className="max-h-[75vh] max-w-full rounded-lg object-contain" />
+            ) : itemKind(lightboxItem) === "document" ? (
+              <div className="bg-card rounded-2xl p-8 flex flex-col items-center gap-4">
+                <p className="font-serif text-lg text-foreground">Document</p>
+                <button type="button" data-testid="link-open-collection-document" onClick={() => { void openSignedMedia(lightboxItem.mediaAccessUrl, lightboxItem.mediaUrl, { resource: "collection-item", id: lightboxItem.id }); }} className="px-5 py-2 rounded-full border border-primary/50 text-primary text-sm font-subheading hover:bg-primary/10">Open document</button>
+              </div>
             ) : (
               <div className="bg-card rounded-2xl p-8 flex flex-col items-center gap-4">
                 <div className="w-16 h-16 rounded-full bg-primary/20 flex items-center justify-center"><MicIcon size={32} /></div>
-                <audio controls src={storageUrl(lightboxItem.mediaUrl)} className="w-72" />
+                <SignedAudio controls accessUrl={lightboxItem.mediaAccessUrl} legacyPath={lightboxItem.mediaUrl} mediaRef={{ resource: "collection-item", id: lightboxItem.id }} className="w-72" />
               </div>
             )}
             {lightboxItem.caption && (
@@ -560,7 +577,7 @@ function VaultPickerDialog({
                   className="group relative aspect-square rounded-xl overflow-hidden border border-border/50 bg-card/30 hover:border-primary/60 hover:bg-primary/5 transition-all text-left"
                 >
                   {item.category === "photo" ? (
-                    <img src={storageUrl(item.fileUrl!)} alt={item.name} className="w-full h-full object-cover" />
+                    <SignedImg accessUrl={item.fileAccessUrl} mediaRef={{ resource: "vault", id: item.id }} alt={item.name} className="w-full h-full object-cover" />
                   ) : (
                     <div className="w-full h-full flex flex-col items-center justify-center gap-2 p-2">
                       <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary">
@@ -602,7 +619,7 @@ function CollectionFormDialog({
   const { toast } = useToast();
   const createCollection = useCreateMemoryCollection();
   const updateCollection = useUpdateMemoryCollection();
-  const { uploadFile, isUploading } = useUpload();
+  const { uploadFile, isUploading } = useUpload({ feature: "memory" });
   const { data: people } = useGetPeople();
   const coverInputRef = useRef<HTMLInputElement>(null);
 
@@ -619,7 +636,7 @@ function CollectionFormDialog({
       setDescription(editTarget?.description ?? "");
       setIsInMemory(editTarget?.isInMemory ?? false);
       setCoverUrl(editTarget?.coverUrl ?? "");
-      setCoverPreview(editTarget?.coverUrl ? storageUrl(editTarget.coverUrl) : "");
+      setCoverPreview(editTarget?.coverUrl ? (signedMedia.peek(editTarget.coverAccessUrl, editTarget.coverAccessUrl ? undefined : mediaSrc(null, editTarget.coverUrl), { resource: "collection", id: editTarget.id }) ?? "") : "");
       setPersonId(editTarget?.personId ? String(editTarget.personId) : "none");
     }
     onOpenChange(o);

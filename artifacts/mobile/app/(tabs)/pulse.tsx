@@ -18,6 +18,9 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
+import { apiOrigin, legacyStorageUrl } from "@/utils/media";
+import { signedMedia } from "@/utils/signedMedia";
+import { SignedImage } from "@/components/SignedImage";
 import * as FileSystem from "expo-file-system/legacy";
 import {
   AudioModule,
@@ -55,9 +58,10 @@ const REPORT_REASONS = [
 const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
 const WEB_BOTTOM_INSET = Platform.OS === "web" ? 100 : 0;
 
-function streamUrl(proxyPath: string) {
-  return `https://${process.env.EXPO_PUBLIC_DOMAIN}/api${proxyPath}`;
+function legacyPulseUrl(proxyPath: string) {
+  return `${apiOrigin()}/api${proxyPath}`;
 }
+
 
 const REACTIONS = [
   { type: "fire",     emoji: "🔥" },
@@ -260,7 +264,7 @@ export default function PulseScreen() {
   );
 }
 
-function VoicePlayer({ objectPath, colors }: { objectPath: string; colors: ReturnType<typeof useColors> }) {
+function VoicePlayer({ postId, objectPath, accessUrl, colors }: { postId: number; objectPath: string; accessUrl?: string | null; colors: ReturnType<typeof useColors> }) {
   const player = useAudioPlayer();
   const status = useAudioPlayerStatus(player);
   const [loaded, setLoaded] = useState(false);
@@ -268,7 +272,9 @@ function VoicePlayer({ objectPath, colors }: { objectPath: string; colors: Retur
   const toggle = async () => {
     if (!loaded) {
       await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
-      player.replace({ uri: streamUrl(objectPath) });
+      const uri = await signedMedia.fresh(accessUrl, legacyPulseUrl(objectPath), { resource: "pulse-post", id: postId });
+      if (!uri) { Alert.alert("Couldn't play", "Please try again in a moment."); return; }
+      player.replace({ uri });
       player.play();
       setLoaded(true);
       return;
@@ -306,8 +312,13 @@ function PostCard({ post, colors, onReact, onDelete, onMore }: {
     <View style={[styles.card, { backgroundColor: colors.card, borderColor: post.isOwn ? colors.primary + "30" : colors.border }]}>
       {/* Author row */}
       <View style={styles.cardHeader}>
-        <View style={[styles.avatar, { backgroundColor: colors.primary + "20", borderColor: colors.primary + "30" }]}>
-          <Text style={[styles.avatarText, { color: colors.primary }]}>{getInitials(post.authorName)}</Text>
+        <View style={[styles.avatar, { backgroundColor: colors.primary + "20", borderColor: colors.primary + "30", overflow: "hidden" }]}>
+          <SignedImage
+            accessUrl={post.authorAvatarAccessUrl}
+            mediaRef={post.authorAvatarAccessUrl ? { resource: "avatar", id: post.userId } : null}
+            style={{ width: "100%", height: "100%" }}
+            fallback={<Text style={[styles.avatarText, { color: colors.primary }]}>{getInitials(post.authorName)}</Text>}
+          />
         </View>
         <View style={styles.authorInfo}>
           <Text style={[styles.authorName, { color: colors.foreground }]}>{post.authorName}</Text>
@@ -346,8 +357,11 @@ function PostCard({ post, colors, onReact, onDelete, onMore }: {
 
       {/* Photo */}
       {post.type === "photo" && post.mediaUrl && (
-        <Image
-          source={{ uri: streamUrl(post.mediaUrl) }}
+        <SignedImage
+          testID={`pulse-photo-${post.id}`}
+          accessUrl={post.mediaAccessUrl}
+          legacyPath={legacyStorageUrl(`/api${post.mediaUrl}`)}
+          mediaRef={{ resource: "pulse-post", id: post.id }}
           style={styles.postPhoto}
           resizeMode="cover"
         />
@@ -355,7 +369,7 @@ function PostCard({ post, colors, onReact, onDelete, onMore }: {
 
       {/* Voice note */}
       {post.type === "voice" && post.mediaUrl && (
-        <VoicePlayer objectPath={post.mediaUrl} colors={colors} />
+        <VoicePlayer postId={post.id} objectPath={post.mediaUrl} accessUrl={post.mediaAccessUrl} colors={colors} />
       )}
 
       {/* Reactions */}
@@ -474,7 +488,7 @@ function ComposerModal({ visible, onClose, onSuccess, colors }: {
     const name = asset.fileName ?? `pulse-photo-${Date.now()}.jpg`;
     setIsUploading(true);
     try {
-      const urlRes = await requestUploadUrl({ name, size: asset.fileSize ?? 0, contentType: asset.mimeType ?? "image/jpeg" });
+      const urlRes = await requestUploadUrl({ name, size: asset.fileSize ?? 0, contentType: asset.mimeType ?? "image/jpeg", feature: "pulse" });
       await FileSystem.uploadAsync(urlRes.uploadURL, asset.uri, { httpMethod: "PUT", headers: { "Content-Type": asset.mimeType ?? "image/jpeg" } });
       setPendingMedia({ type: "photo", objectPath: urlRes.objectPath });
     } catch {
@@ -510,7 +524,7 @@ function ComposerModal({ visible, onClose, onSuccess, colors }: {
       const ext = uri.split(".").pop()?.toLowerCase() || "m4a";
       const contentType = ext === "m4a" || ext === "mp4" ? "audio/mp4" : `audio/${ext}`;
       const name = `pulse-voice-${Date.now()}.${ext}`;
-      const upload = await requestUploadUrl({ name, size, contentType });
+      const upload = await requestUploadUrl({ name, size, contentType, feature: "pulse" });
       const result = await FileSystem.uploadAsync(upload.uploadURL, uri, { httpMethod: "PUT", headers: { "Content-Type": contentType } });
       if (result.status < 200 || result.status >= 300) throw new Error("upload failed");
       setPendingMedia({ type: "voice", objectPath: upload.objectPath });

@@ -60,7 +60,7 @@ function pickMimeType(): { mimeType: string; ext: string } {
  */
 export function RecorderProvider({ children }: { children: React.ReactNode }) {
   const createMemo = useCreateVoiceMemo();
-  const { uploadFile } = useUpload();
+  const { uploadFile } = useUpload({ feature: "memo" });
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [location, navigate] = useLocation();

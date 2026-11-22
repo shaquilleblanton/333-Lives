@@ -36,6 +36,17 @@ import {
   type MediaAttachment,
 } from "@workspace/api-client-react";
 import { fonts } from "@/constants/fonts";
+import { SignedImage } from "@/components/SignedImage";
+import { legacyStorageUrl } from "@/utils/media";
+import { signedMedia } from "@/utils/signedMedia";
+import * as WebBrowser from "expo-web-browser";
+
+/** Opens a life-event attachment with a fresh signed URL (re-minted per index when stale). */
+async function openLifeEventMedia(eventId: number, index: number, m: MediaAttachment) {
+  const url = await signedMedia.fresh(m.accessUrl, legacyStorageUrl(m.objectPath), { resource: "life-event", id: eventId, index });
+  if (!url) { Alert.alert("Couldn't open", "Please try again in a moment."); return; }
+  WebBrowser.openBrowserAsync(url).catch(() => Alert.alert("Couldn't open", "Please try again."));
+}
 import { useColors } from "@/hooks/useColors";
 import { categoryColors } from "@/constants/colors";
 import { ErrorRetryView } from "@/components/ErrorRetryView";
@@ -192,8 +203,19 @@ export default function TimelineScreen() {
             {!isExpanded && media.length > 0 && (
               <View style={styles.mediaThumbs}>
                 {media.slice(0, 3).map((m, i) => (
-                  <View key={i} style={[styles.mediaThumb, { backgroundColor: colors.muted, borderColor: colors.border }]}>
-                    <Feather name={m.type === "photo" ? "image" : m.type === "voice" ? "mic" : "file-text"} size={14} color={colors.mutedForeground} />
+                  <View key={i} style={[styles.mediaThumb, { backgroundColor: colors.muted, borderColor: colors.border, overflow: "hidden" }]}>
+                    {m.type === "photo" ? (
+                      <SignedImage
+                        testID={`timeline-thumb-${event.id}-${i}`}
+                        accessUrl={m.accessUrl}
+                        legacyPath={m.objectPath}
+                        mediaRef={{ resource: "life-event", id: event.id, index: i }}
+                        style={{ width: "100%", height: "100%" }}
+                        fallback={<Feather name="image" size={14} color={colors.mutedForeground} />}
+                      />
+                    ) : (
+                      <Feather name={m.type === "voice" ? "mic" : "file-text"} size={14} color={colors.mutedForeground} />
+                    )}
                   </View>
                 ))}
                 {media.length > 3 && <Text style={[styles.mediaMore, { color: colors.mutedForeground }]}>+{media.length - 3}</Text>}
@@ -205,10 +227,17 @@ export default function TimelineScreen() {
                 {media.length > 0 && (
                   <View style={styles.mediaList}>
                     {media.map((m, i) => (
-                      <View key={i} style={[styles.mediaItem, { backgroundColor: colors.muted, borderColor: colors.border }]}>
+                      <Pressable
+                        key={i}
+                        testID={`timeline-media-${event.id}-${i}`}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Open ${m.name}`}
+                        onPress={() => openLifeEventMedia(event.id, i, m)}
+                        style={[styles.mediaItem, { backgroundColor: colors.muted, borderColor: colors.border }]}
+                      >
                         <Feather name={m.type === "photo" ? "image" : m.type === "voice" ? "mic" : "file-text"} size={14} color={colors.mutedForeground} />
                         <Text style={[styles.mediaName, { color: colors.mutedForeground }]} numberOfLines={1}>{m.name}</Text>
-                      </View>
+                      </Pressable>
                     ))}
                   </View>
                 )}
@@ -405,7 +434,7 @@ function EventFormModal({ visible, onClose, editingEvent }: {
     const name = asset.fileName ?? `photo_${Date.now()}.jpg`;
     setIsUploading(true);
     try {
-      const urlRes = await requestUploadUrl({ name, size: asset.fileSize ?? 0, contentType: asset.mimeType ?? "image/jpeg" });
+      const urlRes = await requestUploadUrl({ name, size: asset.fileSize ?? 0, contentType: asset.mimeType ?? "image/jpeg", feature: "life-event" });
       await FileSystem.uploadAsync(urlRes.uploadURL, asset.uri, { httpMethod: "PUT", headers: { "Content-Type": asset.mimeType ?? "image/jpeg" } });
       setMediaUrls((prev) => [...prev, { type: "photo", objectPath: urlRes.objectPath, name }]);
     } catch {
@@ -441,7 +470,7 @@ function EventFormModal({ visible, onClose, editingEvent }: {
       const ext = uri.split(".").pop()?.toLowerCase() || "m4a";
       const contentType = ext === "m4a" || ext === "mp4" ? "audio/mp4" : `audio/${ext}`;
       const name = `voice-note-${Date.now()}.${ext}`;
-      const upload = await requestUploadUrl({ name, size, contentType });
+      const upload = await requestUploadUrl({ name, size, contentType, feature: "life-event" });
       const result = await FileSystem.uploadAsync(upload.uploadURL, uri, { httpMethod: "PUT", headers: { "Content-Type": contentType } });
       if (result.status < 200 || result.status >= 300) throw new Error("upload failed");
       setMediaUrls((prev) => [...prev, { type: "voice", objectPath: upload.objectPath, name }]);

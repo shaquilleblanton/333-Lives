@@ -36,6 +36,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts } from "@/constants/fonts";
+import { SignedImage } from "@/components/SignedImage";
 import { useColors } from "@/hooks/useColors";
 
 type Relation = "parent" | "child" | "sibling" | "grandparent" | "grandchild" | "aunt_uncle" | "cousin" | "ancestor" | "chosen_family" | "other";
@@ -72,9 +73,6 @@ function getInitials(name: string) {
   return name.split(" ").filter(Boolean).map(n => n[0]).join("").slice(0, 2).toUpperCase();
 }
 
-function photoSrc(path: string) {
-  return `https://${process.env.EXPO_PUBLIC_DOMAIN}/api/storage${path}`;
-}
 
 function MemberCard({ member, onPress, onEdit, onDelete }: {
   member: FamilyMember;
@@ -99,7 +97,7 @@ function MemberCard({ member, onPress, onEdit, onDelete }: {
           borderColor: isInMemory ? colors.primary + "50" : colors.border,
         }]}>
           {member.photoUrl
-            ? <Image source={{ uri: photoSrc(member.photoUrl) }} style={styles.avatarImg} />
+            ? <SignedImage accessUrl={member.photoAccessUrl} legacyPath={member.photoUrl} mediaRef={{ resource: "family-member", id: member.id }} style={styles.avatarImg} />
             : <Text style={[styles.avatarText, { color: isInMemory ? colors.primary : colors.foreground }]}>{getInitials(member.name)}</Text>
           }
         </View>
@@ -194,6 +192,7 @@ function MemberFormModal({ visible, member, onClose, onSave, isSaving }: {
           name: `family-member-${Date.now()}.${ext}`,
           size,
           contentType,
+          feature: "family",
         });
         const result = await FileSystem.uploadAsync(upload.uploadURL, photoUri, {
           httpMethod: "PUT",
@@ -380,7 +379,7 @@ function MemberDetailModal({ member, visible, onClose, onEdit }: {
               borderColor: isInMemory ? colors.primary + "50" : colors.border,
             }]}>
               {member.photoUrl
-                ? <Image source={{ uri: photoSrc(member.photoUrl) }} style={styles.detailAvatarImg} />
+                ? <SignedImage accessUrl={member.photoAccessUrl} legacyPath={member.photoUrl} mediaRef={{ resource: "family-member", id: member.id }} style={styles.detailAvatarImg} />
                 : <Text style={[styles.detailAvatarText, { color: isInMemory ? colors.primary : colors.foreground }]}>{getInitials(member.name)}</Text>
               }
             </View>
@@ -744,7 +743,7 @@ export default function FamilyTreeScreen() {
                       borderColor: member.deathDate ? colors.primary + "50" : colors.border,
                     }]}>
                       {member.photoUrl
-                        ? <Image source={{ uri: photoSrc(member.photoUrl) }} style={styles.treeAvatarImg} />
+                        ? <SignedImage accessUrl={member.photoAccessUrl} legacyPath={member.photoUrl} mediaRef={{ resource: "family-member", id: member.id }} style={styles.treeAvatarImg} />
                         : <Text style={[styles.treeAvatarText, { color: member.deathDate ? colors.primary : colors.mutedForeground }]}>{getInitials(member.name)}</Text>
                       }
                     </View>

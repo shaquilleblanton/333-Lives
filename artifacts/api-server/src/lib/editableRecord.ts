@@ -2,6 +2,7 @@ import { db } from "@workspace/db";
 import * as s from "@workspace/db/schema";
 import { and, eq } from "drizzle-orm";
 import { parseIntParam } from "./params";
+import { decryptVaultText } from "./vaultCrypto";
 
 const tables = {
   intentions: s.intentionsTable, habits: s.habitsTable, goals: s.goalsTable,
@@ -20,8 +21,11 @@ export async function editableRecord(path: string, userId: number): Promise<Reco
     return (await db.select().from(s.usersTable).where(eq(s.usersTable.id, userId)).limit(1))[0];
   }
   const table = tables[parts[0] as keyof typeof tables];
-  if (table && parts.length === 2) return (await db.select().from(table)
-    .where(and(eq(table.id, parseIntParam(parts[1])), eq(table.userId, userId))).limit(1))[0];
+  if (table && parts.length === 2) {
+    const row = (await db.select().from(table)
+      .where(and(eq(table.id, parseIntParam(parts[1])), eq(table.userId, userId))).limit(1))[0];
+    return row && parts[0] === "vault" ? { ...row, content: decryptVaultText((row as typeof s.vaultItemsTable.$inferSelect).content) } : row;
+  }
   if (parts[0] === "story-answers" && parts.length === 3) return (await db.select().from(s.storyAnswersTable)
     .where(and(eq(s.storyAnswersTable.userId, userId), eq(s.storyAnswersTable.chapterId, parts[1]), eq(s.storyAnswersTable.promptId, parts[2]))).limit(1))[0];
   if (parts.length === 4 && parts[2] === "moments") {

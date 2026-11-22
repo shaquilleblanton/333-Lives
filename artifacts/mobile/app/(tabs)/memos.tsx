@@ -38,6 +38,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { fonts } from "@/constants/fonts";
+import { legacyStorageUrl } from "@/utils/media";
+import { signedMedia } from "@/utils/signedMedia";
 import { useColors } from "@/hooks/useColors";
 
 const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
@@ -54,9 +56,7 @@ function formatRecordedAt(iso: string) {
   return `${d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} · ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
 }
 
-function streamUrl(objectPath: string) {
-  return `https://${process.env.EXPO_PUBLIC_DOMAIN}/api/storage${objectPath}`;
-}
+
 
 export default function MemosScreen() {
   const colors = useColors();
@@ -137,6 +137,7 @@ export default function MemosScreen() {
         name: `memo-${Date.now()}.${ext}`,
         size,
         contentType,
+        feature: "memo",
       });
 
       const result = await FileSystem.uploadAsync(upload.uploadURL, uri, {
@@ -166,13 +167,15 @@ export default function MemosScreen() {
     }
   };
 
-  const togglePlay = (memo: VoiceMemo) => {
+  const togglePlay = async (memo: VoiceMemo) => {
     if (playingId === memo.id) {
       player.pause();
       setPlayingId(null);
       return;
     }
-    player.replace({ uri: streamUrl(memo.objectPath) });
+    const uri = await signedMedia.fresh(memo.playbackUrl, legacyStorageUrl(memo.objectPath), { resource: "memo", id: memo.id });
+    if (!uri) { Alert.alert("Couldn't play", "Please try again in a moment."); return; }
+    player.replace({ uri });
     player.play();
     setPlayingId(memo.id);
   };

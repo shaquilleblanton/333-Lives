@@ -8,6 +8,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
 import { useLocalNow } from "@/hooks/useLocalNow";
+import { useAiAccess } from "@/components/AiConsentCard";
 import {
   fallbackAffirmation,
   localDayKey,
@@ -26,12 +27,14 @@ export function TodayAffirmation() {
   generateRef.current = generate.mutateAsync;
 
   const day = localDayKey(useLocalNow());
+  // Never auto-generate before explicit AI consent; show the offline line instead.
+  const { allowed: aiAllowed } = useAiAccess();
   const [text, setText] = useState<string | null>(null);
   const [isFallback, setIsFallback] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    if (!userId) {
+    if (!userId || !aiAllowed) {
       setText(fallbackAffirmation(day));
       setIsFallback(true);
       return;
@@ -47,7 +50,7 @@ export function TodayAffirmation() {
     return () => {
       cancelled = true;
     };
-  }, [userId, day]);
+  }, [userId, day, aiAllowed]);
 
   return (
     <Pressable

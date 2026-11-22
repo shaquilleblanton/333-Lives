@@ -25,6 +25,7 @@ import {
   Clock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { playSignedAudio } from "@/components/signed-media";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { ErrorRetryView } from "@/components/ui/error-retry-view";
@@ -242,6 +243,7 @@ export default function TellYourStory() {
           name: `story-${Date.now()}.${ext}`,
           size: blob.size,
           contentType: blob.type,
+          feature: "story",
         });
         const res = await fetch(upload.uploadURL, {
           method: "PUT",
@@ -267,19 +269,21 @@ export default function TellYourStory() {
     }
   };
 
-  const togglePlay = (objectPath: string) => {
-    const url = `/api/storage${objectPath}`;
-    if (playingUrl === url) {
+  // playingUrl holds the answer key (stable), not the short-lived signed URL.
+  const togglePlay = async (answer: StoryAnswer) => {
+    const key = `answer-${answer.id}`;
+    if (playingUrl === key) {
       audioRef.current?.pause();
       audioRef.current = null;
       setPlayingUrl(null);
       return;
     }
     audioRef.current?.pause();
-    const audio = new Audio(url);
+    const audio = await playSignedAudio(answer.audioAccessUrl, answer.audioUrl, { resource: "story-answer", id: answer.id });
+    if (!audio) { setPlayingUrl(null); return; }
     audioRef.current = audio;
     audio.onended = () => setPlayingUrl(null);
-    audio.play().then(() => setPlayingUrl(url), () => setPlayingUrl(null));
+    setPlayingUrl(key);
   };
 
   useEffect(() => () => { audioRef.current?.pause(); }, []);
@@ -415,10 +419,10 @@ export default function TellYourStory() {
                           {!isEditing && answer?.audioUrl && (
                             <div className="ml-8 flex items-center gap-3">
                               <button
-                                onClick={() => togglePlay(answer.audioUrl!)}
+                                onClick={() => void togglePlay(answer)}
                                 className="flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 border border-primary/30 text-primary text-xs font-subheading hover:bg-primary/20 transition-colors"
                               >
-                                {playingUrl === `/api/storage${answer.audioUrl}` ? (
+                                {playingUrl === `answer-${answer.id}` ? (
                                   <><Pause className="w-3 h-3" /> Playing…</>
                                 ) : (
                                   <><Play className="w-3 h-3" /> Play voice answer</>

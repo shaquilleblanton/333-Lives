@@ -13,10 +13,30 @@ interface UploadResponse {
   metadata: UploadMetadata;
 }
 
+export type UploadFeature =
+  | "avatar" | "person" | "family" | "memo" | "memory" | "story"
+  | "life-event" | "pulse" | "message" | "legacy-letter";
+
+/** Request body for the presigned URL; feature/purpose only sent when set (old servers ignore neither). */
+export function buildUploadUrlRequest(file: { name: string; size: number; type: string }, opts: { purpose?: string; feature?: UploadFeature } = {}) {
+  return {
+    name: file.name,
+    size: file.size,
+    contentType: file.type || "application/octet-stream",
+    ...(opts.purpose ? { purpose: opts.purpose } : {}),
+    ...(opts.feature ? { feature: opts.feature } : {}),
+  };
+}
+
 interface UseUploadOptions {
   /** Base path where object storage routes are mounted (default: "/api/storage") */
   basePath?: string;
   purpose?: "legacy-letter";
+  /**
+   * Upload feature; lets the server apply per-feature type/size limits
+   * (images/docs 25MB, audio 50MB, video 200MB). Omit for legacy behaviour.
+   */
+  feature?: UploadFeature;
   onSuccess?: (response: UploadResponse) => void;
   onError?: (error: Error) => void;
 }
@@ -67,12 +87,7 @@ export function useUpload(options: UseUploadOptions = {}) {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          name: file.name,
-          size: file.size,
-          contentType: file.type || "application/octet-stream",
-          ...(options.purpose ? { purpose: options.purpose } : {}),
-        }),
+        body: JSON.stringify(buildUploadUrlRequest(file, { purpose: options.purpose, feature: options.feature })),
       });
 
       if (!response.ok) {
@@ -82,7 +97,7 @@ export function useUpload(options: UseUploadOptions = {}) {
 
       return response.json();
     },
-    [basePath, options.purpose]
+    [basePath, options.purpose, options.feature]
   );
 
   const uploadToPresignedUrl = useCallback(
@@ -143,12 +158,7 @@ export function useUpload(options: UseUploadOptions = {}) {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          name: file.name,
-          size: file.size,
-          contentType: file.type || "application/octet-stream",
-          ...(options.purpose ? { purpose: options.purpose } : {}),
-        }),
+        body: JSON.stringify(buildUploadUrlRequest({ name: file.name ?? "file", size: file.size ?? 0, type: file.type ?? "" }, { purpose: options.purpose, feature: options.feature })),
       });
 
       if (!response.ok) {
@@ -162,7 +172,7 @@ export function useUpload(options: UseUploadOptions = {}) {
         headers: { "Content-Type": file.type || "application/octet-stream" },
       };
     },
-    [basePath, options.purpose]
+    [basePath, options.purpose, options.feature]
   );
 
   return {

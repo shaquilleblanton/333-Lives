@@ -36,6 +36,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle } from "react-native-svg";
 import { fonts } from "@/constants/fonts";
+import { legacyStorageUrl } from "@/utils/media";
+import { signedMedia } from "@/utils/signedMedia";
 import { useColors } from "@/hooks/useColors";
 
 const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
@@ -231,7 +233,7 @@ export default function TellYourStoryScreen() {
       const size = "size" in info && typeof info.size === "number" ? info.size : 0;
       const ext = uri.split(".").pop()?.toLowerCase() || "m4a";
       const contentType = ext === "m4a" || ext === "mp4" ? "audio/mp4" : `audio/${ext}`;
-      const upload = await requestUploadUrl({ name: `story-${Date.now()}.${ext}`, size, contentType });
+      const upload = await requestUploadUrl({ name: `story-${Date.now()}.${ext}`, size, contentType, feature: "story" });
       const result = await FileSystem.uploadAsync(upload.uploadURL, uri, {
         httpMethod: "PUT",
         headers: { "Content-Type": contentType },
@@ -268,13 +270,14 @@ export default function TellYourStoryScreen() {
     }
   };
 
-  const togglePlay = (objectPath: string, promptKey: string) => {
+  const togglePlay = async (objectPath: string, promptKey: string, accessUrl?: string | null, answerId?: number) => {
     if (playingPromptId === promptKey) {
       player.pause();
       setPlayingPromptId(null);
       return;
     }
-    const url = `https://${process.env.EXPO_PUBLIC_DOMAIN}/api/storage${objectPath}`;
+    const url = await signedMedia.fresh(accessUrl, legacyStorageUrl(objectPath), answerId != null ? { resource: "story-answer", id: answerId } : null);
+    if (!url) { notifyError("Couldn't play", "Please try again in a moment."); return; }
     player.replace({ uri: url });
     player.play();
     setPlayingPromptId(promptKey);
@@ -462,7 +465,7 @@ export default function TellYourStoryScreen() {
 
                 {modal?.currentAnswer?.audioUrl && !isRecording && !isSavingAudio && (
                   <Pressable
-                    onPress={() => modal?.currentAnswer?.audioUrl && togglePlay(modal.currentAnswer.audioUrl, `${modal.chapterId}:${modal.promptId}`)}
+                    onPress={() => modal?.currentAnswer?.audioUrl && togglePlay(modal.currentAnswer.audioUrl, `${modal.chapterId}:${modal.promptId}`, modal.currentAnswer.audioAccessUrl, modal.currentAnswer.id)}
                     style={[styles.audioBtn, { borderColor: colors.primary, backgroundColor: colors.primary + "18" }]}
                   >
                     <Feather name={playingPromptId === `${modal?.chapterId}:${modal?.promptId}` ? "pause" : "play"} size={16} color={colors.primary} />

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as Sentry from "@sentry/react";
 import { Switch, Route, Redirect, useLocation, Router as WouterRouter } from "wouter";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
@@ -45,6 +45,10 @@ import PrivacyPolicy from "@/pages/privacy-policy";
 import Support from "@/pages/support";
 import Terms from "@/pages/terms";
 import Help from "@/pages/help";
+import Circles from "@/pages/circles";
+import InvitePage from "@/pages/invite";
+import { clearSignedMedia } from "@/lib/signed-media-core";
+import { clearPendingInvite, readPendingInvite } from "@/lib/invite";
 
 const queryClient = new QueryClient();
 
@@ -73,14 +77,27 @@ const APP_ROUTES: Array<{ path: string; component: React.ComponentType }> = [
   { path: "/pulse", component: Pulse },
   { path: "/memories", component: Memories },
   { path: "/review", component: Review },
+  { path: "/circles", component: Circles },
 ];
 
 // Signed-in users land straight in the app; signed-out visitors get the
 // public landing page (never an auto-redirect to sign-in).
+// After sign-in/sign-up, resume an invite the visitor opened while signed out.
+function PendingInviteRedirect() {
+  // Read once and clear; the invite page re-saves it until accepted.
+  const [pending] = useState(() => {
+    const t = readPendingInvite();
+    if (t) clearPendingInvite();
+    return t;
+  });
+  return pending ? <Redirect to={`/invite/${pending}`} /> : null;
+}
+
 function HomeGate() {
   return (
     <>
       <Show when="signed-in">
+        <PendingInviteRedirect />
         <RecorderProvider>
           <Layout>
             <Home />
@@ -123,6 +140,7 @@ function ClerkQueryClientCacheInvalidator() {
       const userId = user?.id ?? null;
       if (prevUserIdRef.current !== undefined && prevUserIdRef.current !== userId) {
         qc.clear();
+        clearSignedMedia();
       }
       prevUserIdRef.current = userId;
     });
@@ -144,6 +162,7 @@ function Router() {
       <Route path="/terms" component={Terms} />
       <Route path="/support" component={Support} />
       <Route path="/help" component={Help} />
+      <Route path="/invite/:token" component={InvitePage} />
       {APP_ROUTES.map(({ path, component }) => (
         <Route key={path} path={path}>
           <ProtectedPage component={component} />

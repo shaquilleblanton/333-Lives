@@ -22,6 +22,8 @@ import type {
 import type {
   AdminFeedbackItem,
   Affirmation,
+  AiPreferences,
+  AiSettings,
   AnnualReview,
   AnthropicAffirmationResult,
   AnthropicCoachInsights,
@@ -33,6 +35,12 @@ import type {
   AnthropicMessageInput,
   CalendarEvent,
   CelebrationClaimResult,
+  Circle,
+  CircleAcceptance,
+  CircleAcceptanceResult,
+  CircleInput,
+  CircleInvite,
+  CircleMember,
   CleanupLegacyLetterUploadRequest,
   CleanupLegacyLetterUploadResponse,
   CollectionItem,
@@ -70,6 +78,7 @@ import type {
   FamilyMemberMoment,
   FeedbackItem,
   GetAffirmationsParams,
+  GetAnthropicCoachInsightsParams,
   GetCommunityEventsParams,
   GetEventsParams,
   GetGoalsParams,
@@ -92,6 +101,8 @@ import type {
   JournalEntry,
   LegacyLetter,
   LifeEvent,
+  MediaAccess,
+  MediaReference,
   MemoryCollection,
   Message,
   PeopleReminders,
@@ -105,6 +116,7 @@ import type {
   ReportPulsePostBody,
   RespondToCommunityEventBody,
   StoryAnswer,
+  StreamMediaParams,
   SuccessResponse,
   Task,
   UnlockMessageBody,
@@ -171,6 +183,884 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getGetCirclesUrl = () => {
+
+
+
+
+  return `/api/circles`
+}
+
+export const getCircles = async ( options?: RequestInit): Promise<Circle[]> => {
+
+  return customFetch<Circle[]>(getGetCirclesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCirclesQueryKey = () => {
+    return [
+    `/api/circles`
+    ] as const;
+    }
+
+
+export const getGetCirclesQueryOptions = <TData = Awaited<ReturnType<typeof getCircles>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCircles>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCirclesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCircles>>> = ({ signal }) => getCircles({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCircles>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetCirclesQueryResult = NonNullable<Awaited<ReturnType<typeof getCircles>>>
+export type GetCirclesQueryError = ErrorType<unknown>
+
+
+
+export function useGetCircles<TData = Awaited<ReturnType<typeof getCircles>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCircles>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetCirclesQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateCircleUrl = () => {
+
+
+
+
+  return `/api/circles`
+}
+
+export const createCircle = async (circleInput: CircleInput, options?: RequestInit): Promise<Circle> => {
+
+  return customFetch<Circle>(getCreateCircleUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(circleInput)
+  }
+);}
+
+
+
+
+export const getCreateCircleMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCircle>>, TError,{data: BodyType<CircleInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createCircle>>, TError,{data: BodyType<CircleInput>}, TContext> => {
+
+const mutationKey = ['createCircle'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createCircle>>, {data: BodyType<CircleInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createCircle(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateCircleMutationResult = NonNullable<Awaited<ReturnType<typeof createCircle>>>
+    export type CreateCircleMutationBody = BodyType<CircleInput>
+    export type CreateCircleMutationError = ErrorType<unknown>
+
+    export const useCreateCircle = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCircle>>, TError,{data: BodyType<CircleInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createCircle>>,
+        TError,
+        {data: BodyType<CircleInput>},
+        TContext
+      > => {
+      return useMutation(getCreateCircleMutationOptions(options));
+    }
+
+export const getGetCircleMembersUrl = (id: number,) => {
+
+
+
+
+  return `/api/circles/${id}/members`
+}
+
+export const getCircleMembers = async (id: number, options?: RequestInit): Promise<CircleMember[]> => {
+
+  return customFetch<CircleMember[]>(getGetCircleMembersUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCircleMembersQueryKey = (id: number,) => {
+    return [
+    `/api/circles/${id}/members`
+    ] as const;
+    }
+
+
+export const getGetCircleMembersQueryOptions = <TData = Awaited<ReturnType<typeof getCircleMembers>>, TError = ErrorType<unknown>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCircleMembers>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCircleMembersQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCircleMembers>>> = ({ signal }) => getCircleMembers(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCircleMembers>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetCircleMembersQueryResult = NonNullable<Awaited<ReturnType<typeof getCircleMembers>>>
+export type GetCircleMembersQueryError = ErrorType<unknown>
+
+
+
+export function useGetCircleMembers<TData = Awaited<ReturnType<typeof getCircleMembers>>, TError = ErrorType<unknown>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCircleMembers>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetCircleMembersQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRemoveCircleMemberUrl = (id: number,
+    userId: number,) => {
+
+
+
+
+  return `/api/circles/${id}/members/${userId}`
+}
+
+export const removeCircleMember = async (id: number,
+    userId: number, options?: RequestInit): Promise<SuccessResponse> => {
+
+  return customFetch<SuccessResponse>(getRemoveCircleMemberUrl(id,userId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+export const getRemoveCircleMemberMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeCircleMember>>, TError,{id: number;userId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removeCircleMember>>, TError,{id: number;userId: number}, TContext> => {
+
+const mutationKey = ['removeCircleMember'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeCircleMember>>, {id: number;userId: number}> = (props) => {
+          const {id,userId} = props ?? {};
+
+          return  removeCircleMember(id,userId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemoveCircleMemberMutationResult = NonNullable<Awaited<ReturnType<typeof removeCircleMember>>>
+
+    export type RemoveCircleMemberMutationError = ErrorType<unknown>
+
+    export const useRemoveCircleMember = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeCircleMember>>, TError,{id: number;userId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof removeCircleMember>>,
+        TError,
+        {id: number;userId: number},
+        TContext
+      > => {
+      return useMutation(getRemoveCircleMemberMutationOptions(options));
+    }
+
+export const getLeaveCircleUrl = (id: number,) => {
+
+
+
+
+  return `/api/circles/${id}/leave`
+}
+
+export const leaveCircle = async (id: number, options?: RequestInit): Promise<SuccessResponse> => {
+
+  return customFetch<SuccessResponse>(getLeaveCircleUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getLeaveCircleMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof leaveCircle>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof leaveCircle>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['leaveCircle'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof leaveCircle>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  leaveCircle(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type LeaveCircleMutationResult = NonNullable<Awaited<ReturnType<typeof leaveCircle>>>
+
+    export type LeaveCircleMutationError = ErrorType<unknown>
+
+    export const useLeaveCircle = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof leaveCircle>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof leaveCircle>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getLeaveCircleMutationOptions(options));
+    }
+
+export const getGetCircleInvitesUrl = (id: number,) => {
+
+
+
+
+  return `/api/circles/${id}/invites`
+}
+
+export const getCircleInvites = async (id: number, options?: RequestInit): Promise<CircleInvite[]> => {
+
+  return customFetch<CircleInvite[]>(getGetCircleInvitesUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCircleInvitesQueryKey = (id: number,) => {
+    return [
+    `/api/circles/${id}/invites`
+    ] as const;
+    }
+
+
+export const getGetCircleInvitesQueryOptions = <TData = Awaited<ReturnType<typeof getCircleInvites>>, TError = ErrorType<unknown>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCircleInvites>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCircleInvitesQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCircleInvites>>> = ({ signal }) => getCircleInvites(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCircleInvites>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetCircleInvitesQueryResult = NonNullable<Awaited<ReturnType<typeof getCircleInvites>>>
+export type GetCircleInvitesQueryError = ErrorType<unknown>
+
+
+
+export function useGetCircleInvites<TData = Awaited<ReturnType<typeof getCircleInvites>>, TError = ErrorType<unknown>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCircleInvites>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetCircleInvitesQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateCircleInviteUrl = (id: number,) => {
+
+
+
+
+  return `/api/circles/${id}/invites`
+}
+
+export const createCircleInvite = async (id: number, options?: RequestInit): Promise<CircleInvite> => {
+
+  return customFetch<CircleInvite>(getCreateCircleInviteUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getCreateCircleInviteMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCircleInvite>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createCircleInvite>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['createCircleInvite'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createCircleInvite>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  createCircleInvite(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateCircleInviteMutationResult = NonNullable<Awaited<ReturnType<typeof createCircleInvite>>>
+
+    export type CreateCircleInviteMutationError = ErrorType<unknown>
+
+    export const useCreateCircleInvite = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCircleInvite>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createCircleInvite>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getCreateCircleInviteMutationOptions(options));
+    }
+
+export const getRevokeCircleInviteUrl = (id: number,
+    inviteId: number,) => {
+
+
+
+
+  return `/api/circles/${id}/invites/${inviteId}`
+}
+
+export const revokeCircleInvite = async (id: number,
+    inviteId: number, options?: RequestInit): Promise<SuccessResponse> => {
+
+  return customFetch<SuccessResponse>(getRevokeCircleInviteUrl(id,inviteId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+export const getRevokeCircleInviteMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeCircleInvite>>, TError,{id: number;inviteId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof revokeCircleInvite>>, TError,{id: number;inviteId: number}, TContext> => {
+
+const mutationKey = ['revokeCircleInvite'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof revokeCircleInvite>>, {id: number;inviteId: number}> = (props) => {
+          const {id,inviteId} = props ?? {};
+
+          return  revokeCircleInvite(id,inviteId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RevokeCircleInviteMutationResult = NonNullable<Awaited<ReturnType<typeof revokeCircleInvite>>>
+
+    export type RevokeCircleInviteMutationError = ErrorType<unknown>
+
+    export const useRevokeCircleInvite = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeCircleInvite>>, TError,{id: number;inviteId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof revokeCircleInvite>>,
+        TError,
+        {id: number;inviteId: number},
+        TContext
+      > => {
+      return useMutation(getRevokeCircleInviteMutationOptions(options));
+    }
+
+export const getAcceptCircleInviteUrl = () => {
+
+
+
+
+  return `/api/circles/invites/accept`
+}
+
+export const acceptCircleInvite = async (circleAcceptance: CircleAcceptance, options?: RequestInit): Promise<CircleAcceptanceResult> => {
+
+  return customFetch<CircleAcceptanceResult>(getAcceptCircleInviteUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(circleAcceptance)
+  }
+);}
+
+
+
+
+export const getAcceptCircleInviteMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptCircleInvite>>, TError,{data: BodyType<CircleAcceptance>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof acceptCircleInvite>>, TError,{data: BodyType<CircleAcceptance>}, TContext> => {
+
+const mutationKey = ['acceptCircleInvite'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof acceptCircleInvite>>, {data: BodyType<CircleAcceptance>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  acceptCircleInvite(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AcceptCircleInviteMutationResult = NonNullable<Awaited<ReturnType<typeof acceptCircleInvite>>>
+    export type AcceptCircleInviteMutationBody = BodyType<CircleAcceptance>
+    export type AcceptCircleInviteMutationError = ErrorType<unknown>
+
+    export const useAcceptCircleInvite = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptCircleInvite>>, TError,{data: BodyType<CircleAcceptance>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof acceptCircleInvite>>,
+        TError,
+        {data: BodyType<CircleAcceptance>},
+        TContext
+      > => {
+      return useMutation(getAcceptCircleInviteMutationOptions(options));
+    }
+
+export const getGetAiSettingsUrl = () => {
+
+
+
+
+  return `/api/ai/settings`
+}
+
+export const getAiSettings = async ( options?: RequestInit): Promise<AiSettings> => {
+
+  return customFetch<AiSettings>(getGetAiSettingsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAiSettingsQueryKey = () => {
+    return [
+    `/api/ai/settings`
+    ] as const;
+    }
+
+
+export const getGetAiSettingsQueryOptions = <TData = Awaited<ReturnType<typeof getAiSettings>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAiSettings>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAiSettingsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAiSettings>>> = ({ signal }) => getAiSettings({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAiSettings>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAiSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getAiSettings>>>
+export type GetAiSettingsQueryError = ErrorType<unknown>
+
+
+
+export function useGetAiSettings<TData = Awaited<ReturnType<typeof getAiSettings>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAiSettings>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAiSettingsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateAiSettingsUrl = () => {
+
+
+
+
+  return `/api/ai/settings`
+}
+
+export const updateAiSettings = async (aiPreferences: AiPreferences, options?: RequestInit): Promise<AiSettings> => {
+
+  return customFetch<AiSettings>(getUpdateAiSettingsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(aiPreferences)
+  }
+);}
+
+
+
+
+export const getUpdateAiSettingsMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAiSettings>>, TError,{data: BodyType<AiPreferences>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAiSettings>>, TError,{data: BodyType<AiPreferences>}, TContext> => {
+
+const mutationKey = ['updateAiSettings'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAiSettings>>, {data: BodyType<AiPreferences>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateAiSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAiSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateAiSettings>>>
+    export type UpdateAiSettingsMutationBody = BodyType<AiPreferences>
+    export type UpdateAiSettingsMutationError = ErrorType<unknown>
+
+    export const useUpdateAiSettings = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAiSettings>>, TError,{data: BodyType<AiPreferences>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateAiSettings>>,
+        TError,
+        {data: BodyType<AiPreferences>},
+        TContext
+      > => {
+      return useMutation(getUpdateAiSettingsMutationOptions(options));
+    }
+
+export const getCreateMediaAccessUrl = () => {
+
+
+
+
+  return `/api/media/access`
+}
+
+export const createMediaAccess = async (mediaReference: MediaReference, options?: RequestInit): Promise<MediaAccess> => {
+
+  return customFetch<MediaAccess>(getCreateMediaAccessUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(mediaReference)
+  }
+);}
+
+
+
+
+export const getCreateMediaAccessMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createMediaAccess>>, TError,{data: BodyType<MediaReference>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createMediaAccess>>, TError,{data: BodyType<MediaReference>}, TContext> => {
+
+const mutationKey = ['createMediaAccess'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createMediaAccess>>, {data: BodyType<MediaReference>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createMediaAccess(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateMediaAccessMutationResult = NonNullable<Awaited<ReturnType<typeof createMediaAccess>>>
+    export type CreateMediaAccessMutationBody = BodyType<MediaReference>
+    export type CreateMediaAccessMutationError = ErrorType<unknown>
+
+    export const useCreateMediaAccess = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createMediaAccess>>, TError,{data: BodyType<MediaReference>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createMediaAccess>>,
+        TError,
+        {data: BodyType<MediaReference>},
+        TContext
+      > => {
+      return useMutation(getCreateMediaAccessMutationOptions(options));
+    }
+
+export const getStreamMediaUrl = (params: StreamMediaParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/media/stream?${stringifiedParams}` : `/api/media/stream`
+}
+
+export const streamMedia = async (params: StreamMediaParams, options?: RequestInit): Promise<Blob> => {
+
+  return customFetch<Blob>(getStreamMediaUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getStreamMediaQueryKey = (params?: StreamMediaParams,) => {
+    return [
+    `/api/media/stream`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getStreamMediaQueryOptions = <TData = Awaited<ReturnType<typeof streamMedia>>, TError = ErrorType<unknown>>(params: StreamMediaParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof streamMedia>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getStreamMediaQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof streamMedia>>> = ({ signal }) => streamMedia(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof streamMedia>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type StreamMediaQueryResult = NonNullable<Awaited<ReturnType<typeof streamMedia>>>
+export type StreamMediaQueryError = ErrorType<unknown>
+
+
+
+export function useStreamMedia<TData = Awaited<ReturnType<typeof streamMedia>>, TError = ErrorType<unknown>>(
+ params: StreamMediaParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof streamMedia>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getStreamMediaQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getRequestUploadUrlUrl = () => {
 
@@ -11367,20 +12257,27 @@ export const useSendAnthropicMessage = <TError = ErrorType<unknown>,
       return useMutation(getSendAnthropicMessageMutationOptions(options));
     }
 
-export const getGetAnthropicCoachInsightsUrl = () => {
+export const getGetAnthropicCoachInsightsUrl = (params?: GetAnthropicCoachInsightsParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/anthropic/coach`
+  return stringifiedParams.length > 0 ? `/api/anthropic/coach?${stringifiedParams}` : `/api/anthropic/coach`
 }
 
 /**
  * @summary Get personalized life coach insights based on habits, intentions, and streaks
  */
-export const getAnthropicCoachInsights = async ( options?: RequestInit): Promise<AnthropicCoachInsights> => {
+export const getAnthropicCoachInsights = async (params?: GetAnthropicCoachInsightsParams, options?: RequestInit): Promise<AnthropicCoachInsights> => {
 
-  return customFetch<AnthropicCoachInsights>(getGetAnthropicCoachInsightsUrl(),
+  return customFetch<AnthropicCoachInsights>(getGetAnthropicCoachInsightsUrl(params),
   {
     ...options,
     method: 'GET'
@@ -11393,23 +12290,23 @@ export const getAnthropicCoachInsights = async ( options?: RequestInit): Promise
 
 
 
-export const getGetAnthropicCoachInsightsQueryKey = () => {
+export const getGetAnthropicCoachInsightsQueryKey = (params?: GetAnthropicCoachInsightsParams,) => {
     return [
-    `/api/anthropic/coach`
+    `/api/anthropic/coach`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGetAnthropicCoachInsightsQueryOptions = <TData = Awaited<ReturnType<typeof getAnthropicCoachInsights>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAnthropicCoachInsights>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getGetAnthropicCoachInsightsQueryOptions = <TData = Awaited<ReturnType<typeof getAnthropicCoachInsights>>, TError = ErrorType<unknown>>(params?: GetAnthropicCoachInsightsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAnthropicCoachInsights>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetAnthropicCoachInsightsQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getGetAnthropicCoachInsightsQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAnthropicCoachInsights>>> = ({ signal }) => getAnthropicCoachInsights({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAnthropicCoachInsights>>> = ({ signal }) => getAnthropicCoachInsights(params, { signal, ...requestOptions });
 
 
 
@@ -11427,11 +12324,11 @@ export type GetAnthropicCoachInsightsQueryError = ErrorType<unknown>
  */
 
 export function useGetAnthropicCoachInsights<TData = Awaited<ReturnType<typeof getAnthropicCoachInsights>>, TError = ErrorType<unknown>>(
-  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAnthropicCoachInsights>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+ params?: GetAnthropicCoachInsightsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAnthropicCoachInsights>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
-  const queryOptions = getGetAnthropicCoachInsightsQueryOptions(options)
+  const queryOptions = getGetAnthropicCoachInsightsQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

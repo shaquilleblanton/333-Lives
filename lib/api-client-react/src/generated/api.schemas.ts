@@ -5,6 +5,93 @@
  * 333 Lives API specification
  * OpenAPI spec version: 0.1.0
  */
+export interface Circle {
+  id: number;
+  userId: number;
+  name: string;
+  isFamily: boolean;
+}
+
+export interface CircleInput {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  name: string;
+}
+
+export interface CircleMember {
+  userId: number;
+  name: string;
+  peerCircleId: number;
+  /** @nullable */
+  avatarAccessUrl?: string | null;
+}
+
+export interface CircleInvite {
+  id: number;
+  circleId: number;
+  expiresAt: string;
+  token?: string;
+  invitePath?: string;
+  deepLink?: string;
+}
+
+export interface CircleAcceptance {
+  /**
+     * @minLength 20
+     * @maxLength 200
+     */
+  token: string;
+}
+
+export interface CircleAcceptanceResult {
+  circleId: number;
+  memberUserId: number;
+}
+
+export interface AiSettings {
+  enabled: boolean;
+  /** @nullable */
+  consentAt: string | null;
+}
+
+export interface AiPreferences {
+  enabled?: boolean;
+  consent?: boolean;
+}
+
+export type MediaReferenceResource = typeof MediaReferenceResource[keyof typeof MediaReferenceResource];
+
+
+export const MediaReferenceResource = {
+  memo: 'memo',
+  person: 'person',
+  'family-member': 'family-member',
+  collection: 'collection',
+  'collection-item': 'collection-item',
+  'story-answer': 'story-answer',
+  'life-event': 'life-event',
+  'pulse-post': 'pulse-post',
+  avatar: 'avatar',
+  vault: 'vault',
+} as const;
+
+export interface MediaReference {
+  resource: MediaReferenceResource;
+  id: number;
+  /**
+     * @minimum 0
+     * @maximum 9
+     */
+  index?: number;
+}
+
+export interface MediaAccess {
+  url: string;
+  expiresAt: string;
+}
+
 export interface HealthStatus {
   status: string;
 }
@@ -18,6 +105,8 @@ export interface SuccessResponse {
 }
 
 export interface User {
+  /** @nullable */
+  avatarAccessUrl?: string | null;
   id: number;
   name: string;
   email: string;
@@ -78,6 +167,7 @@ export interface CreateMessageBody {
   content?: string;
   audioUrl?: string;
   type: CreateMessageBodyType;
+  /** Calendar date YYYY-MM-DD, or a legacy ISO timestamp. Calendar dates are stored as UTC midnight and evaluated in the user's local day. */
   unlockDate: string;
   recipientName?: string;
   /** Optional secret passcode required to reveal the message after its unlock date. */
@@ -134,6 +224,8 @@ export const VaultItemVisibility = {
 } as const;
 
 export interface VaultItem {
+  /** @nullable */
+  fileAccessUrl?: string | null;
   id: number;
   name: string;
   category: VaultItemCategory;
@@ -933,6 +1025,8 @@ export interface CustomReminder {
 }
 
 export interface Person {
+  /** @nullable */
+  photoAccessUrl?: string | null;
   id: number;
   userId: number;
   name: string;
@@ -1606,6 +1700,22 @@ export interface ReorderBlocksBody {
   blockIds: number[];
 }
 
+export type UploadUrlRequestFeature = typeof UploadUrlRequestFeature[keyof typeof UploadUrlRequestFeature];
+
+
+export const UploadUrlRequestFeature = {
+  avatar: 'avatar',
+  person: 'person',
+  family: 'family',
+  memo: 'memo',
+  memory: 'memory',
+  story: 'story',
+  'life-event': 'life-event',
+  pulse: 'pulse',
+  message: 'message',
+  'legacy-letter': 'legacy-letter',
+} as const;
+
 /**
  * Scopes this upload so other media entities cannot claim it.
  */
@@ -1623,17 +1733,17 @@ export interface UploadUrlRequest {
      */
   name: string;
   /**
-     * File size in bytes (max 100MB).
+     * Bytes; images and documents 25MB, audio 50MB, supported video 200MB.
      * @minimum 1
-     * @maximum 104857600
+     * @maximum 209715200
      */
   size: number;
   /**
-     * MIME type of the file (audio/* or video/*).
+     * Allowed MIME type for this feature; checked again against object metadata on attachment.
      * @minLength 1
-     * @pattern ^(audio|video)/
      */
   contentType: string;
+  feature?: UploadUrlRequestFeature;
   /** Scopes this upload so other media entities cannot claim it. */
   purpose?: UploadUrlRequestPurpose;
 }
@@ -1656,6 +1766,8 @@ export interface CleanupLegacyLetterUploadResponse {
 }
 
 export interface VoiceMemo {
+  /** @nullable */
+  playbackUrl?: string | null;
   id: number;
   title: string;
   /** Private object path (e.g. /objects/uploads/uuid); stream via /api/storage{objectPath}. */
@@ -1704,6 +1816,8 @@ export const FamilyMemberRelation = {
 } as const;
 
 export interface FamilyMember {
+  /** @nullable */
+  photoAccessUrl?: string | null;
   id: number;
   userId: number;
   name: string;
@@ -1820,6 +1934,8 @@ export interface CreateFamilyMemberMomentBody {
 }
 
 export interface StoryAnswer {
+  /** @nullable */
+  audioAccessUrl?: string | null;
   id: number;
   userId: number;
   chapterId: string;
@@ -1878,6 +1994,10 @@ export const PulsePostMyReaction = {
 } as const;
 
 export interface PulsePost {
+  /** @nullable */
+  mediaAccessUrl?: string | null;
+  /** @nullable */
+  authorAvatarAccessUrl?: string | null;
   id: number;
   userId: number;
   authorName: string;
@@ -1933,6 +2053,8 @@ export const MediaAttachmentType = {
 } as const;
 
 export interface MediaAttachment {
+  /** @nullable */
+  accessUrl?: string | null;
   type: MediaAttachmentType;
   objectPath: string;
   name: string;
@@ -2021,6 +2143,8 @@ export interface UpdateLifeEventBody {
 }
 
 export interface MemoryCollection {
+  /** @nullable */
+  coverAccessUrl?: string | null;
   id: number;
   userId: number;
   name: string;
@@ -2057,6 +2181,12 @@ export const CollectionItemType = {
 } as const;
 
 export interface CollectionItem {
+  /** @nullable */
+  mediaAccessUrl?: string | null;
+  /** @nullable */
+  mediaContentType?: string | null;
+  /** @nullable */
+  vaultItemId?: number | null;
   id: number;
   collectionId: number;
   mediaUrl: string;
@@ -2074,12 +2204,13 @@ export const CreateCollectionItemBodyType = {
   voice: 'voice',
 } as const;
 
-export interface CreateCollectionItemBody {
-  mediaUrl: string;
+export type CreateCollectionItemBody = (unknown & {
+  vaultItemId?: number;
+  mediaUrl?: string;
   type?: CreateCollectionItemBodyType;
   caption?: string;
   sortOrder?: number;
-}
+});
 
 export interface UpdateCollectionItemBody {
   caption?: string | null;
@@ -2177,6 +2308,10 @@ export interface AnthropicCoachInsights {
 export interface AnthropicAffirmationResult {
   text: string;
 }
+
+export type StreamMediaParams = {
+token: string;
+};
 
 export type GetMessagesParams = {
 type?: GetMessagesType;
@@ -2328,4 +2463,11 @@ export type ReportPulsePost201 = {
 };
 
 export type GetPulseReports200Item = { [key: string]: unknown };
+
+export type GetAnthropicCoachInsightsParams = {
+/**
+ * Generate a new insight using one of three daily calls
+ */
+refresh?: boolean;
+};
 

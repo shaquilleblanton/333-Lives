@@ -2,7 +2,7 @@ import type { PoolClient } from "pg";
 import { randomUUID } from "node:crypto";
 
 type Row = Record<string, any>;
-type Change = { table: "intentions" | "habit_checkins" | "gratitude_entries"; row: Row; reason: string; patch?: Row };
+type Change = { table: "intentions" | "habit_checkins" | "gratitude_entries"; row: Row; reason: string; patch?: Row; mergedLengths?: Record<string, number> };
 export function planIntegrityCleanup(data: Record<string, Row[]>): Change[] {
   const changes: Change[] = [];
   const date = (v: unknown) => v instanceof Date ? v.toISOString().slice(0, 10) : String(v);
@@ -14,15 +14,20 @@ export function planIntegrityCleanup(data: Record<string, Row[]>): Change[] {
   const earliest = (a: Row, b: Row) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime() || a.id - b.id;
   for (const rows of groups(data.intentions ?? [], r => `${r.user_id}/${date(r.date)}`)) {
     const used = new Set<number>();
+    const keptTexts = new Set<string>();
+    const displaced: Row[] = [];
     for (const slot of [0, 1, 2]) {
       const matches = rows.filter(r => r.order === slot).sort((a, b) => Number(b.is_completed) - Number(a.is_completed) || earliest(a, b));
-      if (matches.length) used.add(slot);
-      for (const row of matches.slice(1)) changes.push({ table: "intentions", row, reason: "duplicate_slot" });
+      if (matches.length) { used.add(slot); keptTexts.add(String(matches[0].text ?? "")); }
+      displaced.push(...matches.slice(1));
     }
-    for (const row of rows.filter(r => ![0, 1, 2].includes(r.order)).sort((a, b) => Number(b.is_completed) - Number(a.is_completed) || earliest(a, b))) {
+    for (const row of [...displaced, ...rows.filter(r => ![0, 1, 2].includes(r.order))].sort((a, b) => Number(b.is_completed) - Number(a.is_completed) || earliest(a, b))) {
+      if (displaced.includes(row) && keptTexts.has(String(row.text ?? ""))) {
+        changes.push({ table: "intentions", row, reason: "duplicate_slot" }); continue;
+      }
       const slot = [0, 1, 2].find(n => !used.has(n));
       if (slot === undefined) changes.push({ table: "intentions", row, reason: "no_free_slot" });
-      else { used.add(slot); changes.push({ table: "intentions", row, reason: "moved_to_free_slot", patch: { order: slot } }); }
+      else { used.add(slot); keptTexts.add(String(row.text ?? "")); changes.push({ table: "intentions", row, reason: "moved_to_free_slot", patch: { order: slot } }); }
     }
   }
   for (const rows of groups(data.habit_checkins ?? [], r => `${r.habit_id}/${date(r.date)}`)) {
@@ -33,11 +38,14 @@ export function planIntegrityCleanup(data: Record<string, Row[]>): Change[] {
     if (rows.length < 2) continue;
     rows.sort((a, b) => new Date(b.updated_at ?? b.created_at).getTime() - new Date(a.updated_at ?? a.created_at).getTime() || b.id - a.id);
     const patch: Row = {};
+    const mergedLengths: Record<string, number> = {};
     for (const field of ["item1", "item2", "item3", "reflection"]) {
       const values = [...new Set(rows.map(r => r[field]).filter(v => typeof v === "string" && v.length))];
-      patch[field] = values.length ? values.join("\n\n") : rows[0][field];
+      const merged = values.length ? values.join("\n\n") : rows[0][field];
+      mergedLengths[field] = typeof merged === "string" ? merged.length : 0;
+      patch[field] = typeof merged === "string" ? merged.slice(0, field === "reflection" ? 20000 : 2000).replace(/[\uD800-\uDBFF]$/, "") : merged;
     }
-    changes.push({ table: "gratitude_entries", row: rows[0], reason: "merge_target_before_change", patch });
+    changes.push({ table: "gratitude_entries", row: rows[0], reason: "merge_target_before_change", patch, mergedLengths });
     for (const row of rows.slice(1)) changes.push({ table: "gratitude_entries", row, reason: "merged_duplicate" });
   }
   return changes;
@@ -49,6 +57,7 @@ export async function cleanupIntegrity(client: PoolClient, options: { dryRun?: b
   const runId = options.runId ?? randomUUID();
   await client.query(dryRun ? "BEGIN READ ONLY" : "BEGIN");
   try {
+    await client.query("SET LOCAL lock_timeout = '5s'");
     if (!dryRun) await client.query("LOCK TABLE intentions, habit_checkins, gratitude_entries IN SHARE ROW EXCLUSIVE MODE");
     const data: Record<string, Row[]> = {};
     for (const table of ["intentions", "habit_checkins", "gratitude_entries"]) data[table] = (await client.query(`SELECT * FROM ${table}`)).rows;
@@ -69,6 +78,8 @@ export async function cleanupIntegrity(client: PoolClient, options: { dryRun?: b
       }
     }
     await client.query(dryRun ? "ROLLBACK" : "COMMIT");
-    return { dryRun, runId, counts };
+    const longestMergedValues = Object.fromEntries(["item1", "item2", "item3", "reflection"].map(field =>
+      [field, changes.reduce((max, c) => Math.max(max, c.mergedLengths?.[field] ?? 0), 0)]));
+    return { dryRun, runId, counts, longestMergedValues };
   } catch (error) { await client.query("ROLLBACK"); throw error; }
 }

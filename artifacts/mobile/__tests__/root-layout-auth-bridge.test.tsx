@@ -34,6 +34,16 @@ jest.mock("@workspace/api-client-react", () => ({
   setAuthTokenGetter: jest.fn(),
 }));
 
+const mockQcClear = jest.fn();
+jest.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => ({ clear: mockQcClear }),
+}));
+
+const mockClearSignedMedia = jest.fn();
+jest.mock("@/utils/signedMedia", () => ({
+  clearSignedMedia: () => mockClearSignedMedia(),
+}));
+
 // ── Real component import ──────────────────────────────────────────────────
 // Resolved AFTER mocks; gets the live implementation from the components/ dir.
 
@@ -188,5 +198,30 @@ describe("AuthTokenBridge: lifecycle guarantees", () => {
     // Brief wait to let any spurious effects settle.
     await new Promise(r => setTimeout(r, 50));
     expect(getSetAuthTokenGetter()).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("AuthTokenBridge: identity change clears user caches", () => {
+  it("does not clear on first mount, clears signed media + queries on sign-out and on account switch", async () => {
+    const getToken = jest.fn(async () => "tok");
+    getUseAuth().mockReturnValue({ isSignedIn: true, getToken, userId: "user_a" });
+    const { rerender } = await render(<AuthTokenBridge />);
+    expect(mockClearSignedMedia).not.toHaveBeenCalled();
+    expect(mockQcClear).not.toHaveBeenCalled();
+
+    getUseAuth().mockReturnValue({ isSignedIn: false, getToken, userId: null });
+    await rerender(<AuthTokenBridge />);
+    await waitFor(() => expect(mockClearSignedMedia).toHaveBeenCalledTimes(1));
+    expect(mockQcClear).toHaveBeenCalledTimes(1);
+
+    getUseAuth().mockReturnValue({ isSignedIn: true, getToken, userId: "user_b" });
+    await rerender(<AuthTokenBridge />);
+    await waitFor(() => expect(mockClearSignedMedia).toHaveBeenCalledTimes(2));
+    expect(mockQcClear).toHaveBeenCalledTimes(2);
+
+    // Same user re-render: no extra clear.
+    await rerender(<AuthTokenBridge />);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(mockClearSignedMedia).toHaveBeenCalledTimes(2);
   });
 });

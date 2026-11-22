@@ -185,7 +185,8 @@ describe("authenticated write and data boundaries", () => {
     const [event] = await db.insert(lifeEventsTable).values({ userId: owner, title: "Event", date: "2026-10-12", category: "other", mediaUrls: [{ type: "photo", objectPath: "/objects/keep", name: "Keep" }] }).returning();
     const response = await api(`/life-events/${event.id}`, "PUT", { title: "Renamed" });
     expect(response.status).toBe(200);
-    expect((await response.json() as { mediaUrls: unknown }).mediaUrls).toEqual(event.mediaUrls);
+    expect((await response.json() as { mediaUrls: unknown[] }).mediaUrls).toMatchObject(event.mediaUrls);
+    expect((await db.select().from(lifeEventsTable).where(eq(lifeEventsTable.id, event.id)))[0].mediaUrls).toEqual(event.mediaUrls);
   });
   it("stores normalized What's Good media and streams it without arrayBuffer()", async () => {
     const normalized = `/objects/uploads/${owner}/normalized`;
@@ -208,6 +209,7 @@ describe("authenticated write and data boundaries", () => {
     expect(await result.text()).not.toContain("Historical mismatch");
   });
   it("does not send another user's habit notes to AI coaching", async () => {
+    await db.update(usersTable).set({ aiConsentAt: new Date(), aiEnabled: true }).where(eq(usersTable.id, owner));
     const [habit] = await db.insert(habitsTable).values({ userId: other, name: "Foreign" }).returning();
     const today = getTodayDate();
     await db.insert(habitCheckinsTable).values({ habitId: habit.id, date: today, status: "great", note: "FOREIGN_SECRET_NOTE" });
@@ -299,7 +301,7 @@ describe("Part A compatibility corrections", () => {
     const [memo] = await db.insert(voiceMemosTable).values({ userId: owner, title: "Memo", objectPath: "/objects/legacy" }).returning();
     const response = await api(`/voice-memos/${memo.id}`, "PATCH", { userId: other });
     expect(response.status).toBe(200);
-    expect(Object.keys(await response.json() as object).sort()).toEqual(["id", "title", "objectPath", "durationSeconds", "recordedAt"].sort());
+    expect(Object.keys(await response.json() as object).sort()).toEqual(["id", "title", "objectPath", "durationSeconds", "recordedAt", "playbackUrl"].sort());
     await db.update(usersTable).set({ isOwner: true }).where(eq(usersTable.id, owner));
     try {
       const purge = await api("/admin/purge-cache", "POST", {});
@@ -309,15 +311,15 @@ describe("Part A compatibility corrections", () => {
       expect(text).toContain("Something went wrong.");
     } finally { await db.update(usersTable).set({ isOwner: false }).where(eq(usersTable.id, owner)); }
   });
-  it("uses a socket-IP signed-out limit that cannot be bypassed with forwarded headers", () => {
+  it("uses Express client-IP and ignores arbitrary forwarded headers in limiter policy", () => {
     const limit = createSignedOutRateLimit(2);
     auth.id = null;
     const next = vi.fn(), json = vi.fn(), response = { set: vi.fn(), status: vi.fn().mockReturnThis(), json };
-    for (const spoof of ["one", "two", "three"]) limit({ path: "/users/me", socket: { remoteAddress: "127.0.0.1" }, headers: { "x-forwarded-for": spoof } } as any, response as any, next);
+    for (const spoof of ["one", "two", "three"]) limit({ path: "/users/me", ip: "198.51.100.1", socket: { remoteAddress: spoof }, headers: { "x-forwarded-for": spoof } } as any, response as any, next);
     expect(next).toHaveBeenCalledTimes(2);
     expect(response.status).toHaveBeenCalledWith(429);
     auth.id = "security-owner";
-    expect(app.get("trust proxy")).toBe(false);
+    expect(app.get("trust proxy")).toBe(1);
   });
   it("passes the caller ID into all six single-item media delete paths", async () => {
     const path = "/objects/foreign-legacy";

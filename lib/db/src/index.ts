@@ -15,3 +15,4 @@ export const db = drizzle(pool, { schema });
 
 export * from "./schema";
 export { planIntegrityCleanup, cleanupIntegrity } from "./integrity-cleanup";
+export { maintenanceOptions } from "./maintenance-options";

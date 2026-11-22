@@ -1,6 +1,11 @@
 import { Feather } from "@expo/vector-icons";
-import { useGetAnthropicCoachInsights } from "@workspace/api-client-react";
-import React from "react";
+import {
+  getAnthropicCoachInsights,
+  getGetAnthropicCoachInsightsQueryKey,
+  useGetAnthropicCoachInsights,
+} from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
+import React, { useState } from "react";
 import {
   ActivityIndicator,
   Platform,
@@ -15,6 +20,8 @@ import { router } from "expo-router";
 
 import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
+import { AiConsentCard, useAiAccess } from "@/components/AiConsentCard";
+import { aiErrorMessage } from "@/utils/aiErrors";
 
 const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
 const WEB_BOTTOM_INSET = Platform.OS === "web" ? 100 : 0;
@@ -39,14 +46,17 @@ function StatPill({
         paddingVertical: 10,
         alignItems: "center",
         minWidth: 90,
+        maxWidth: 220,
+        flexShrink: 1,
       }}
     >
       <Text
         style={{
           fontFamily: fonts.serif,
-          fontSize: 20,
+          fontSize: value.length > 6 ? 14 : 20,
           color: colors.primary,
-          lineHeight: 24,
+          lineHeight: value.length > 6 ? 19 : 24,
+          textAlign: "center",
         }}
       >
         {value}
@@ -72,13 +82,34 @@ export default function AiCoachScreen() {
   const insets = useSafeAreaInsets();
   const s = styles(colors);
 
+  const qc = useQueryClient();
+  const ai = useAiAccess();
+  const coachKey = getGetAnthropicCoachInsightsQueryKey();
   const {
     data,
-    isLoading,
+    isLoading: queryLoading,
     isError,
+    error,
     refetch,
-    isRefetching,
-  } = useGetAnthropicCoachInsights();
+  } = useGetAnthropicCoachInsights(undefined, { query: { enabled: ai.allowed, queryKey: coachKey, retry: false } });
+  const isLoading = ai.isLoading || (ai.allowed && queryLoading);
+  const [isRefetching, setIsRefetching] = useState(false);
+  const [refreshNote, setRefreshNote] = useState<string | null>(null);
+
+  // refresh=true consumes one of the three daily coach calls.
+  async function handleRefresh() {
+    if (!ai.allowed) return;
+    setRefreshNote(null);
+    setIsRefetching(true);
+    try {
+      const fresh = await getAnthropicCoachInsights({ refresh: true });
+      qc.setQueryData(coachKey, fresh);
+    } catch (err) {
+      setRefreshNote(aiErrorMessage(err, "coach"));
+    } finally {
+      setIsRefetching(false);
+    }
+  }
 
   return (
     <View style={[s.container, { backgroundColor: colors.background }]}>
@@ -96,8 +127,8 @@ export default function AiCoachScreen() {
           <Text style={s.subtitle}>Your personalized daily insight</Text>
         </View>
         <Pressable
-          onPress={() => refetch()}
-          disabled={isRefetching || isLoading}
+          onPress={handleRefresh}
+          disabled={isRefetching || isLoading || !ai.allowed}
           hitSlop={10}
           style={({ pressed }) => [
             { opacity: isRefetching || isLoading ? 0.4 : pressed ? 0.7 : 1, padding: 4 },
@@ -119,7 +150,9 @@ export default function AiCoachScreen() {
           { paddingBottom: insets.bottom + WEB_BOTTOM_INSET + 24 },
         ]}
       >
-        {isLoading ? (
+        {!ai.isLoading && !ai.allowed ? (
+          <AiConsentCard disabled={ai.disabled} />
+        ) : isLoading ? (
           <View style={s.loadingState}>
             <ActivityIndicator size="large" color={colors.primary} />
             <Text style={s.loadingText}>
@@ -128,11 +161,9 @@ export default function AiCoachScreen() {
           </View>
         ) : isError ? (
           <View style={s.errorState}>
-            <Text style={s.errorIcon}>⚠️</Text>
+            <Feather name="alert-circle" size={32} color={colors.mutedForeground} style={{ marginBottom: 8 }} />
             <Text style={s.errorTitle}>Couldn't load insights</Text>
-            <Text style={s.errorBody}>
-              Check your connection and try again.
-            </Text>
+            <Text style={s.errorBody}>{aiErrorMessage(error, "coach")}</Text>
             <Pressable
               onPress={() => refetch()}
               style={({ pressed }) => [s.retryBtn, { opacity: pressed ? 0.8 : 1 }]}
@@ -153,18 +184,20 @@ export default function AiCoachScreen() {
                 {data.intentionsSummary ? (
                   <StatPill
                     label="Today"
-                    value={data.intentionsSummary.split(" ")[0] ?? "–"}
+                    value={data.intentionsSummary || "-"}
                     colors={colors}
                   />
                 ) : null}
               </View>
             )}
 
+            {refreshNote ? <Text testID="coach-refresh-note" style={s.errorBody}>{refreshNote}</Text> : null}
+
             {/* Coach message */}
             <View style={s.insightCard}>
               <View style={s.insightHeader}>
                 <View style={s.coachAvatar}>
-                  <Text style={{ fontSize: 20 }}>🧠</Text>
+                  <Feather name="compass" size={20} color={colors.primary} />
                 </View>
                 <View>
                   <Text style={s.coachLabel}>Your AI Coach</Text>
@@ -197,8 +230,8 @@ export default function AiCoachScreen() {
             )}
 
             <Text style={s.disclaimer}>
-              Insights refresh each time you tap the ↻ button. They're based
-              on your real habits, intentions, and streak data.
+              You can refresh up to three times a day. Insights are based
+              on your name, streak, habits and goals.
             </Text>
           </>
         )}

@@ -744,3 +744,36 @@ export const getGetGoalsQueryKey = () => ["goals"];
 export const useGetJournalEntries = () => ({ data: [], isLoading: false, isError: false, refetch: jest.fn(), isRefetching: false });
 export const useCreateJournalEntry = jest.fn(() => ({ mutateAsync: jest.fn(() => Promise.resolve({})), isPending: false }));
 export const getGetJournalEntriesQueryKey = () => ["journal"];
+
+
+// ---------------------------------------------------------------------------
+// Phase 3A: AI settings, media access, circles
+// ---------------------------------------------------------------------------
+let _aiSettings: { enabled: boolean; consentAt: string | null } | undefined = { enabled: true, consentAt: "2025-01-01T00:00:00.000Z" };
+let _updateAiSpy: jest.Mock = jest.fn();
+export function __setAiSettings(s: { enabled: boolean; consentAt: string | null } | undefined) { _aiSettings = s; _updateAiSpy = jest.fn(); }
+export function __getUpdateAiSpy() { return _updateAiSpy; }
+export const getGetAiSettingsQueryKey = () => ["/api/ai/settings"];
+export const useGetAiSettings = () => ({ data: _aiSettings, isLoading: false, isError: false });
+export const useUpdateAiSettings = jest.fn(() => ({
+  mutate: (vars: any, opts?: any) => { _updateAiSpy(vars); opts?.onSuccess?.({ enabled: true, consentAt: "2025-01-01T00:00:00.000Z" }); },
+  isPending: false,
+  isError: false,
+}));
+export const useCreateMediaAccess = jest.fn(() => ({ mutateAsync: jest.fn(() => Promise.resolve({ url: "/api/media/stream?token=fresh", expiresAt: "" })), isPending: false }));
+export const getGetCirclesQueryKey = () => ["/api/circles"];
+export const getGetCircleMembersQueryKey = (id: number) => [`/api/circles/${id}/members`];
+export const getGetCircleInvitesQueryKey = (id: number) => [`/api/circles/${id}/invites`];
+let _circles: any[] = [];
+let _circleMembers: any[] = [];
+export function __setCircles(c: any[], members: any[] = []) { _circles = c; _circleMembers = members; }
+export const useGetCircles = () => ({ data: _circles, isLoading: false, isError: false, refetch: jest.fn() });
+export const useGetCircleMembers = () => ({ data: _circleMembers, isLoading: false, isError: false, refetch: jest.fn() });
+export const useGetCircleInvites = () => ({ data: [], isLoading: false, isError: false });
+const _mut = () => ({ mutate: jest.fn(), mutateAsync: jest.fn(() => Promise.resolve({})), isPending: false, isError: false });
+export const useCreateCircle = jest.fn(_mut);
+export const useCreateCircleInvite = jest.fn(_mut);
+export const useRevokeCircleInvite = jest.fn(_mut);
+export const useRemoveCircleMember = jest.fn(_mut);
+export const useLeaveCircle = jest.fn(_mut);
+export const useAcceptCircleInvite = jest.fn(_mut);

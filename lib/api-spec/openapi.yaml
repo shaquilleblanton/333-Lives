@@ -51,6 +51,164 @@ tags:
     description: Anthropic AI — chat, life coach, and affirmation generation
 
 paths:
+  /circles:
+    get:
+      operationId: getCircles
+      tags: [circles]
+      responses:
+        "200":
+          description: Named circles including default Family
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Circle" } }
+    post:
+      operationId: createCircle
+      tags: [circles]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CircleInput" }
+      responses:
+        "201":
+          description: Created or existing circle
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Circle" }
+  /circles/{id}/members:
+    get:
+      operationId: getCircleMembers
+      tags: [circles]
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }]
+      responses:
+        "200":
+          description: Your circle members
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/CircleMember" } }
+  /circles/{id}/members/{userId}:
+    delete:
+      operationId: removeCircleMember
+      tags: [circles]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: integer } }
+        - { in: path, name: userId, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Connection removed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SuccessResponse" }
+  /circles/{id}/leave:
+    post:
+      operationId: leaveCircle
+      tags: [circles]
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }]
+      responses:
+        "200":
+          description: Left connection
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SuccessResponse" }
+  /circles/{id}/invites:
+    get:
+      operationId: getCircleInvites
+      tags: [circles]
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }]
+      responses:
+        "200":
+          description: Pending invites without tokens
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/CircleInvite" } }
+    post:
+      operationId: createCircleInvite
+      tags: [circles]
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }]
+      responses:
+        "201":
+          description: Single-use invite; token returned once
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CircleInvite" }
+  /circles/{id}/invites/{inviteId}:
+    delete:
+      operationId: revokeCircleInvite
+      tags: [circles]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: integer } }
+        - { in: path, name: inviteId, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: Revoked
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SuccessResponse" }
+  /circles/invites/accept:
+    post:
+      operationId: acceptCircleInvite
+      tags: [circles]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CircleAcceptance" }
+      responses:
+        "200":
+          description: Reciprocal membership established
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CircleAcceptanceResult" }
+  /ai/settings:
+    get:
+      operationId: getAiSettings
+      tags: [anthropic]
+      responses:
+        "200":
+          description: Consent and enabled setting
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AiSettings" }
+    put:
+      operationId: updateAiSettings
+      tags: [anthropic]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AiPreferences" }
+      responses:
+        "200":
+          description: Updated consent and enabled setting
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AiSettings" }
+  /media/access:
+    post:
+      operationId: createMediaAccess
+      tags: [media]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MediaReference" }
+      responses:
+        "200":
+          description: Authorized short-lived URL
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MediaAccess" }
+  /media/stream:
+    get:
+      operationId: streamMedia
+      tags: [media]
+      parameters: [{ in: query, name: token, required: true, schema: { type: string } }]
+      responses:
+        "200":
+          description: Token and current authorization checked; file streamed
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
   /storage/uploads/request-url:
     post:
       tags: [Storage]
@@ -3320,6 +3478,8 @@ paths:
   /anthropic/coach:
     get:
       operationId: getAnthropicCoachInsights
+      parameters:
+        - { in: query, name: refresh, schema: { type: boolean }, description: Generate a new insight using one of three daily calls }
       tags: [anthropic]
       summary: Get personalized life coach insights based on habits, intentions, and streaks
       responses:
@@ -3344,6 +3504,74 @@ paths:
 
 components:
   schemas:
+    Circle:
+      type: object
+      required: [id, userId, name, isFamily]
+      properties:
+        id: { type: integer }
+        userId: { type: integer }
+        name: { type: string }
+        isFamily: { type: boolean }
+    CircleInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+    CircleMember:
+      type: object
+      required: [userId, name, peerCircleId]
+      properties:
+        userId: { type: integer }
+        name: { type: string }
+        peerCircleId: { type: integer }
+        avatarAccessUrl: { type: ["string", "null"] }
+    CircleInvite:
+      type: object
+      required: [id, circleId, expiresAt]
+      properties:
+        id: { type: integer }
+        circleId: { type: integer }
+        expiresAt: { type: string, format: date-time }
+        token: { type: string }
+        invitePath: { type: string }
+        deepLink: { type: string }
+    CircleAcceptance:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string, minLength: 20, maxLength: 200 }
+    CircleAcceptanceResult:
+      type: object
+      required: [circleId, memberUserId]
+      properties:
+        circleId: { type: integer }
+        memberUserId: { type: integer }
+    AiSettings:
+      type: object
+      required: [enabled, consentAt]
+      properties:
+        enabled: { type: boolean }
+        consentAt: { type: ["string", "null"], format: date-time }
+    AiPreferences:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        consent: { type: boolean }
+    MediaReference:
+      type: object
+      required: [resource, id]
+      properties:
+        resource:
+          type: string
+          enum: [memo, person, family-member, collection, collection-item, story-answer, life-event, pulse-post, avatar, vault]
+        id: { type: integer }
+        index: { type: integer, minimum: 0, maximum: 9 }
+    MediaAccess:
+      type: object
+      required: [url, expiresAt]
+      properties:
+        url: { type: string }
+        expiresAt: { type: string, format: date-time }
     HealthStatus:
       type: object
       properties:
@@ -3368,6 +3596,7 @@ components:
     User:
       type: object
       properties:
+        avatarAccessUrl: { type: ["string", "null"] }
         id:
           type: integer
         name:
@@ -3456,7 +3685,7 @@ components:
           enum: [text, audio, video]
         unlockDate:
           type: string
-          format: date-time
+          description: Calendar date YYYY-MM-DD, or a legacy ISO timestamp. Calendar dates are stored as UTC midnight and evaluated in the user's local day.
         recipientName:
           type: string
         passcode:
@@ -3498,6 +3727,7 @@ components:
     VaultItem:
       type: object
       properties:
+        fileAccessUrl: { type: ["string", "null"] }
         id:
           type: integer
         name:
@@ -4330,6 +4560,7 @@ components:
     Person:
       type: object
       properties:
+        photoAccessUrl: { type: ["string", "null"] }
         id:
           type: integer
         userId:
@@ -5039,13 +5270,15 @@ components:
         size:
           type: integer
           minimum: 1
-          maximum: 104857600
-          description: File size in bytes (max 100MB).
+          maximum: 209715200
+          description: Bytes; images and documents 25MB, audio 50MB, supported video 200MB.
         contentType:
           type: string
           minLength: 1
-          pattern: "^(audio|video)/"
-          description: MIME type of the file (audio/* or video/*).
+          description: Allowed MIME type for this feature; checked again against object metadata on attachment.
+        feature:
+          type: string
+          enum: [avatar, person, family, memo, memory, story, life-event, pulse, message, legacy-letter]
         purpose:
           type: string
           enum: [legacy-letter]
@@ -5081,6 +5314,7 @@ components:
       type: object
       required: [id, title, objectPath, durationSeconds, recordedAt]
       properties:
+        playbackUrl: { type: ["string", "null"] }
         id:
           type: integer
         title:
@@ -5123,6 +5357,7 @@ components:
     FamilyMember:
       type: object
       properties:
+        photoAccessUrl: { type: ["string", "null"] }
         id:
           type: integer
         userId:
@@ -5253,6 +5488,7 @@ components:
     StoryAnswer:
       type: object
       properties:
+        audioAccessUrl: { type: ["string", "null"] }
         id:
           type: integer
         userId:
@@ -5313,6 +5549,8 @@ components:
     PulsePost:
       type: object
       properties:
+        mediaAccessUrl: { type: ["string", "null"] }
+        authorAvatarAccessUrl: { type: ["string", "null"] }
         id:
           type: integer
         userId:
@@ -5378,6 +5616,7 @@ components:
     MediaAttachment:
       type: object
       properties:
+        accessUrl: { type: ["string", "null"] }
         type:
           type: string
           enum: [photo, voice, doc]
@@ -5460,6 +5699,7 @@ components:
     MemoryCollection:
       type: object
       properties:
+        coverAccessUrl: { type: ["string", "null"] }
         id:
           type: integer
         userId:
@@ -5520,6 +5760,9 @@ components:
     CollectionItem:
       type: object
       properties:
+        mediaAccessUrl: { type: ["string", "null"] }
+        mediaContentType: { type: ["string", "null"] }
+        vaultItemId: { type: ["integer", "null"] }
         id:
           type: integer
         collectionId:
@@ -5542,6 +5785,7 @@ components:
     CreateCollectionItemBody:
       type: object
       properties:
+        vaultItemId: { type: integer }
         mediaUrl:
           type: string
         type:
@@ -5551,7 +5795,9 @@ components:
           type: string
         sortOrder:
           type: integer
-      required: [mediaUrl]
+      anyOf:
+        - required: [mediaUrl]
+        - required: [vaultItemId]
 
     UpdateCollectionItemBody:
       type: object

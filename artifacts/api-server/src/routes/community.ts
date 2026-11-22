@@ -2,9 +2,9 @@ import { parseIntParam } from "../lib/params";
 import { Router } from "express";
 import { getUserId } from "../middlewares/auth";
 import { db } from "@workspace/db";
-import { communityCalendarTable, communityRsvpsTable, insertCommunityEventSchema, updateCommunityEventSchema, peopleTable } from "@workspace/db/schema";
+import { communityCalendarTable, communityRsvpsTable, insertCommunityEventSchema, updateCommunityEventSchema, peopleTable, pulseBlocksTable } from "@workspace/db/schema";
 import { withRsvps } from "../lib/community-responses";
-import { eq, and, inArray, or } from "drizzle-orm";
+import { eq, and, inArray, or, notExists } from "drizzle-orm";
 
 const router = Router({ caseSensitive: true });
 
@@ -76,7 +76,12 @@ function legacyFields(wt: string) {
 async function circleMemberIds(userId: number): Promise<number[]> {
   const links = await db.select({ linkedUserId: peopleTable.linkedUserId })
     .from(peopleTable)
-    .where(and(eq(peopleTable.userId, userId), eq(peopleTable.isCircle, true)));
+    .where(and(eq(peopleTable.userId, userId), eq(peopleTable.isCircle, true), notExists(
+      db.select({ id: pulseBlocksTable.id }).from(pulseBlocksTable).where(or(
+        and(eq(pulseBlocksTable.userId, userId), eq(pulseBlocksTable.blockedUserId, peopleTable.linkedUserId)),
+        and(eq(pulseBlocksTable.blockedUserId, userId), eq(pulseBlocksTable.userId, peopleTable.linkedUserId)),
+      )),
+    )));
   return links.flatMap(({ linkedUserId }) => linkedUserId === null ? [] : [linkedUserId]);
 }
 
