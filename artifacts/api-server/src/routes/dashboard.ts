@@ -2,7 +2,7 @@ import { Router } from "express";
 import { getUserId } from "../middlewares/auth";
 import { db } from "@workspace/db";
 import { usersTable, messagesTable, vaultItemsTable, habitsTable, habitCheckinsTable, eventsTable, intentionsTable } from "@workspace/db/schema";
-import { eq, and, gte, lte } from "drizzle-orm";
+import { eq, and, gte, lte, inArray } from "drizzle-orm";
 import { getTodayDate, getLocalDayRange } from "../lib/date";
 
 const router = Router();
@@ -27,6 +27,7 @@ router.get("/dashboard", async (req, res) => {
   const allCheckins = habitIds.length > 0
     ? await db.select().from(habitCheckinsTable).where(and(
         eq(habitCheckinsTable.date, today),
+        inArray(habitCheckinsTable.habitId, habitIds),
       ))
     : [];
 
@@ -41,6 +42,10 @@ router.get("/dashboard", async (req, res) => {
     .filter((m) => !m.isUnlocked)
     .sort((a, b) => new Date(a.unlockDate).getTime() - new Date(b.unlockDate).getTime())
     .slice(0, 5);
+  const safeUpcomingMessages = upcomingMessages.map((m) => ({
+    id: m.id, title: m.title, type: m.type, unlockDate: m.unlockDate,
+    recipientName: m.recipientName, hasPasscode: !!m.passcodeHash,
+  }));
 
   const habitCompletionToday = todayHabits.filter((h) => h.checkedInToday).length;
 
@@ -82,7 +87,7 @@ router.get("/dashboard", async (req, res) => {
     messagesSent: user.messagesSent,
     goalsActive: user.goalsActive,
     todayIntentions: intentions,
-    upcomingMessages,
+    upcomingMessages: safeUpcomingMessages,
     todayHabits,
     todayEvents: events,
     vaultCount: vaultItems.length,

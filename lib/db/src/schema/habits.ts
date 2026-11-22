@@ -27,7 +27,7 @@ export const habitCheckinsTable = pgTable("habit_checkins", {
 });
 
 export const insertHabitSchema = createInsertSchema(habitsTable).omit({ id: true, createdAt: true, currentStreak: true, longestStreak: true, totalCheckins: true });
-export const updateHabitSchema = insertHabitSchema.partial();
+export const updateHabitSchema = insertHabitSchema.pick({ name: true, description: true, category: true, icon: true, targetDays: true }).partial();
 export const insertHabitCheckinSchema = createInsertSchema(habitCheckinsTable).omit({ id: true, createdAt: true });
 export type InsertHabit = z.infer<typeof insertHabitSchema>;
 export type Habit = typeof habitsTable.$inferSelect;

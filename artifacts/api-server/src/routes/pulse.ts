@@ -1,5 +1,6 @@
 import { parseIntParam } from "../lib/params";
 import { Router } from "express";
+import { Readable } from "node:stream";
 import { getUserId, requireOwner } from "../middlewares/auth";
 import { db } from "@workspace/db";
 import {
@@ -217,7 +218,7 @@ router.post("/pulse/posts", async (req, res) => {
     .values({
       userId: getUserId(req),
       content: content ?? null,
-      mediaUrl: mediaUrl ?? null,
+      mediaUrl: parsed.data.mediaUrl ?? null,
       type,
       isPersistent: isPersistent ?? false,
       expiresAt,
@@ -290,8 +291,14 @@ router.get("/pulse/posts/:id/media", async (req, res) => {
     res.set("Content-Type", contentType);
     res.set("Cache-Control", "private, max-age=3600");
     if (contentLength) res.set("Content-Length", contentLength);
-    const buffer = Buffer.from(await downloadResponse.arrayBuffer());
-    return res.send(buffer);
+    for (const [name, value] of downloadResponse.headers) res.set(name, value);
+    res.set("Cache-Control", "private, max-age=3600");
+    if (!downloadResponse.body) return res.status(404).end();
+    const stream = Readable.fromWeb(downloadResponse.body as import("node:stream/web").ReadableStream);
+    res.on("close", () => stream.destroy());
+    stream.on("error", (err) => { req.log.warn({ err }, "Pulse media stream failed"); res.destroy(); });
+    stream.pipe(res);
+    return;
   } catch {
     return res.status(404).json({ error: "Media object not found" });
   }

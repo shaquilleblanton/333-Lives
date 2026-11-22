@@ -15,6 +15,6 @@ export const voiceMemosTable = pgTable("voice_memos", {
 });
 
 export const insertVoiceMemoSchema = createInsertSchema(voiceMemosTable).omit({ id: true, createdAt: true, updatedAt: true });
-export const updateVoiceMemoSchema = insertVoiceMemoSchema.partial();
+export const updateVoiceMemoSchema = insertVoiceMemoSchema.pick({ title: true }).partial();
 export type InsertVoiceMemo = z.infer<typeof insertVoiceMemoSchema>;
 export type VoiceMemo = typeof voiceMemosTable.$inferSelect;

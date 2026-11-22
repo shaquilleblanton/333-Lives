@@ -47,6 +47,9 @@ export const createLifeEventSchema = createInsertSchema(lifeEventsTable)
     mediaUrls: z.array(MediaAttachmentSchema).max(10).optional().default([]),
   });
 
-export const updateLifeEventSchema = createLifeEventSchema.partial();
+// Override the create-only default: omitted media must never become [] on edit.
+export const updateLifeEventSchema = createLifeEventSchema.partial().extend({
+  mediaUrls: z.array(MediaAttachmentSchema).max(10).optional(),
+});
 export type CreateLifeEvent = z.infer<typeof createLifeEventSchema>;
 export type LifeEvent = typeof lifeEventsTable.$inferSelect;

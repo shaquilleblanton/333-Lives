@@ -31,6 +31,6 @@ export const communityCalendarTable = pgTable("community_calendar", {
 // schema validation and derived internally from windowType on every write.
 export const insertCommunityEventSchema = createInsertSchema(communityCalendarTable)
   .omit({ id: true, createdAt: true, updatedAt: true, isOpenDay: true, isPublic: true });
-export const updateCommunityEventSchema = insertCommunityEventSchema.partial();
+export const updateCommunityEventSchema = insertCommunityEventSchema.pick({ title: true, description: true, category: true, startDate: true, endDate: true, startTime: true, endTime: true, windowType: true, status: true, requestedBy: true, color: true }).partial();
 export type InsertCommunityEvent = z.infer<typeof insertCommunityEventSchema>;
 export type CommunityEvent = typeof communityCalendarTable.$inferSelect;

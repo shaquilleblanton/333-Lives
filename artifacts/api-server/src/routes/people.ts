@@ -189,8 +189,8 @@ router.put("/people/:id", async (req, res) => {
   const parsed = updatePersonSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
 
-  // Strip circle-linking fields — only the app owner may set these (PATCH /:id/circle-link).
-  const { linkedUserId: _l, isCircle: _c, ...safeData } = parsed.data;
+  // The explicit update schema strips ownership and circle-linking fields.
+  const safeData = parsed.data;
 
   const updated = await db
     .update(peopleTable)

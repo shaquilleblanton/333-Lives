@@ -1,5 +1,6 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { Readable } from "stream";
+import { inputPolicy } from "../middlewares/inputPolicy";
 import {
   CleanupLegacyLetterUploadBody,
   CleanupLegacyLetterUploadResponse,
@@ -58,7 +59,7 @@ async function hasObjectReference(objectPath: string): Promise<boolean> {
  * The client sends JSON metadata (name, size, contentType) — NOT the file.
  * Then uploads the file directly to the returned presigned URL.
  */
-router.post("/storage/uploads/request-url", requireAuth, async (req: Request, res: Response) => {
+router.post("/storage/uploads/request-url", requireAuth, inputPolicy, async (req: Request, res: Response) => {
   const parsed = RequestUploadUrlBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Missing or invalid required fields" });
@@ -83,7 +84,7 @@ router.post("/storage/uploads/request-url", requireAuth, async (req: Request, re
     );
   } catch (error) {
     req.log.error({ err: error }, "Error generating upload URL");
-    res.status(500).json({ error: "Failed to generate upload URL" });
+    throw error;
   }
 });
 
@@ -93,7 +94,7 @@ router.post("/storage/uploads/request-url", requireAuth, async (req: Request, re
  * cross-entity database reference check protect existing media. An ACL owner
  * policy alone is not evidence that an object is unassociated.
  */
-router.post("/storage/uploads/cleanup", requireAuth, async (req: Request, res: Response) => {
+router.post("/storage/uploads/cleanup", requireAuth, inputPolicy, async (req: Request, res: Response) => {
   const parsed = CleanupLegacyLetterUploadBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "A valid objectPath is required" });
@@ -132,7 +133,7 @@ router.post("/storage/uploads/cleanup", requireAuth, async (req: Request, res: R
     res.json(CleanupLegacyLetterUploadResponse.parse({ success: true }));
   } catch (error) {
     req.log.error({ err: error }, "Failed to clean up legacy-letter upload");
-    res.status(500).json({ error: "Failed to clean up uploaded attachment" });
+    throw error;
   }
 });
 
@@ -166,7 +167,7 @@ router.get("/storage/public-objects/*filePath", async (req: Request, res: Respon
     }
   } catch (error) {
     req.log.error({ err: error }, "Error serving public object");
-    res.status(500).json({ error: "Failed to serve public object" });
+    throw error;
   }
 });
 
@@ -212,7 +213,7 @@ router.get("/storage/objects/*path", requireAuth, async (req: Request, res: Resp
       return;
     }
     req.log.error({ err: error }, "Error serving object");
-    res.status(500).json({ error: "Failed to serve object" });
+    throw error;
   }
 });
 

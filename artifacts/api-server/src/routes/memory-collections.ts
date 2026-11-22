@@ -9,6 +9,7 @@ import {
   insertCollectionItemSchema,
 } from "@workspace/db/schema";
 import { eq, and } from "drizzle-orm";
+import { z } from "zod/v4";
 
 const router = Router();
 
@@ -41,7 +42,7 @@ router.get("/memory-collections/:id", async (req, res) => {
   return res.json(rows[0]);
 });
 
-const updateCollectionSchema = insertMemoryCollectionSchema.partial().omit({ userId: true });
+const updateCollectionSchema = insertMemoryCollectionSchema.pick({ name: true, description: true, coverUrl: true, isInMemory: true }).partial();
 
 // PATCH /memory-collections/:id
 router.patch("/memory-collections/:id", async (req, res) => {
@@ -112,9 +113,17 @@ router.patch("/memory-collections/:id/items/:itemId", async (req, res) => {
     .limit(1);
   if (coll.length === 0) return res.status(404).json({ error: "Collection not found" });
 
-  const patch: { caption?: string | null; sortOrder?: number } = {};
-  if ("caption" in req.body) patch.caption = typeof req.body.caption === "string" ? req.body.caption : null;
-  if ("sortOrder" in req.body && typeof req.body.sortOrder === "number") patch.sortOrder = req.body.sortOrder;
+  const parsed = z.object({
+    caption: z.string().max(2000).nullable().optional(),
+    sortOrder: z.number().int().min(0).max(2147483647).optional(),
+  }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
+  const patch = parsed.data;
+  if (Object.keys(patch).length === 0) {
+    const [item] = await db.select().from(collectionItemsTable).where(and(eq(collectionItemsTable.id, itemId), eq(collectionItemsTable.collectionId, collectionId))).limit(1);
+    if (!item) return res.status(404).json({ error: "Item not found" });
+    return res.json(item);
+  }
 
   const updated = await db
     .update(collectionItemsTable)

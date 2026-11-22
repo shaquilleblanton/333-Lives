@@ -30,7 +30,7 @@ export const legacyLettersTable = pgTable("legacy_letters", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
-const baseLegacyLetterSchema = createInsertSchema(legacyLettersTable).omit({ id: true, createdAt: true, updatedAt: true, deliveredAt: true });
+const baseLegacyLetterSchema = createInsertSchema(legacyLettersTable).omit({ id: true, createdAt: true, updatedAt: true, deliveredAt: true, status: true, isSealed: true });
 
 export const insertLegacyLetterSchema = baseLegacyLetterSchema.superRefine((data, ctx) => {
   const mediaType = data.mediaType ?? "text";
@@ -43,6 +43,6 @@ export const insertLegacyLetterSchema = baseLegacyLetterSchema.superRefine((data
   }
 });
 
-export const updateLegacyLetterSchema = baseLegacyLetterSchema.partial();
+export const updateLegacyLetterSchema = baseLegacyLetterSchema.omit({ userId: true }).partial();
 export type InsertLegacyLetter = z.infer<typeof insertLegacyLetterSchema>;
 export type LegacyLetter = typeof legacyLettersTable.$inferSelect;

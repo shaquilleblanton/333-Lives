@@ -207,7 +207,7 @@ router.get("/vault/:id/file", async (req, res) => {
       return res.status(404).json({ error: "File not found in storage" });
     }
     req.log.error({ err }, "Vault file decryption/download failed");
-    return res.status(500).json({ error: "Failed to retrieve file" });
+    throw err;
   }
 });
 

@@ -1,5 +1,7 @@
 import { Router, type IRouter } from "express";
 import { requireAuth } from "../middlewares/auth";
+import { inputPolicy } from "../middlewares/inputPolicy";
+import { writeGuards } from "../middlewares/writeGuards";
 import healthRouter from "./health";
 import storageRouter from "./storage";
 import usersRouter from "./users";
@@ -39,6 +41,8 @@ router.use(storageRouter);
 
 // Everything below is per-user data and requires a signed-in user.
 router.use(requireAuth);
+router.use(inputPolicy);
+router.use(writeGuards);
 router.use(usersRouter);
 router.use(messagesRouter);
 router.use(vaultRouter);

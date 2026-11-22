@@ -42,7 +42,7 @@ export const insertFamilyMemberSchema = createInsertSchema(familyMembersTable)
     photoUrl: z.string().nullable().optional(),
     notes: z.string().trim().max(5000).nullable().optional(),
   });
-export const updateFamilyMemberSchema = insertFamilyMemberSchema.partial();
+export const updateFamilyMemberSchema = insertFamilyMemberSchema.pick({ name: true, relation: true, birthDate: true, deathDate: true, birthplace: true, affiliation: true, photoUrl: true, notes: true }).partial();
 export type InsertFamilyMember = z.infer<typeof insertFamilyMemberSchema>;
 export type FamilyMember = typeof familyMembersTable.$inferSelect;
 
@@ -67,6 +67,6 @@ export const insertFamilyMemberMomentSchema = createInsertSchema(familyMemberMom
     title: z.string().trim().min(1).max(300),
     description: z.string().nullable().optional(),
   });
-export const updateFamilyMemberMomentSchema = insertFamilyMemberMomentSchema.partial();
+export const updateFamilyMemberMomentSchema = insertFamilyMemberMomentSchema.pick({ date: true, type: true, title: true, description: true }).partial();
 export type InsertFamilyMemberMoment = z.infer<typeof insertFamilyMemberMomentSchema>;
 export type FamilyMemberMoment = typeof familyMemberMomentsTable.$inferSelect;

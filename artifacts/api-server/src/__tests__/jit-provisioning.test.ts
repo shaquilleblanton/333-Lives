@@ -268,15 +268,18 @@ describe("JIT provisioning: unverified legacy email", () => {
     await db.delete(usersTable).where(eq(usersTable.email, EMAIL));
   });
 
-  it("does not claim an unbound row until the email is verified", async () => {
+  it("stores a placeholder for unverified email without claiming or squatting the real address", async () => {
     currentClerkId = CLERK_ID;
     currentEmail = EMAIL;
     currentEmailVerified = false;
     const res = await api("/api/users/me");
-    expect(res.status).toBe(409);
+    expect(res.status).toBe(200);
+    const provisioned = await res.json() as { email: string };
+    expect(provisioned.email).toBe(`${CLERK_ID}@users.noreply`);
     const rows = await db.select().from(usersTable).where(eq(usersTable.email, EMAIL));
     expect(rows).toHaveLength(1);
     expect(rows[0].clerkId).toBeNull();
+    await cleanupClerkId(CLERK_ID);
   });
 });
 

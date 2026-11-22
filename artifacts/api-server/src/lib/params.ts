@@ -30,7 +30,7 @@ export class HttpError extends Error {
 export function parseIntParam(value: string | string[] | undefined, name = "id"): number {
   const raw = Array.isArray(value) ? value[0] : value;
   const n = Number(raw);
-  if (!Number.isInteger(n) || n <= 0) {
+  if (!Number.isInteger(n) || n <= 0 || n > 2147483647) {
     throw new HttpError(400, `Invalid parameter: "${name}" must be a positive integer`);
   }
   return n;

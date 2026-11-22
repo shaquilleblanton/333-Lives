@@ -1,6 +1,7 @@
 import { Storage, File } from "@google-cloud/storage";
 import { Readable } from "stream";
 import { randomUUID } from "crypto";
+import { isAllowedMediaType, mediaHeaders } from "./mediaTypes";
 import {
   ObjectAclPolicy,
   ObjectPermission,
@@ -160,6 +161,7 @@ export class ObjectStorageService {
     const webStream = Readable.toWeb(nodeStream) as ReadableStream;
 
     const headers: Record<string, string> = {
+      ...mediaHeaders(String(metadata.contentType ?? "application/octet-stream")),
       "Content-Type": (metadata.contentType as string) || "application/octet-stream",
       "Cache-Control": `${isPublic ? "public" : "private"}, max-age=${cacheTtlSec}`,
     };
@@ -230,12 +232,18 @@ export class ObjectStorageService {
    * treated as already removed; callers can log other failures and continue
    * their database operation safely.
    */
-  async deleteObjectEntityFile(rawPath: string): Promise<void> {
+  async deleteObjectEntityFile(rawPath: string, userId?: number): Promise<void> {
     const objectPath = this.normalizeObjectEntityPath(rawPath);
     if (!objectPath.startsWith("/objects/")) return;
 
     try {
       const file = await this.getObjectEntityFile(objectPath);
+      if (userId !== undefined) {
+        const policy = await getObjectAclPolicy(file);
+        // An account's row reference is not proof of object ownership.
+        if (policy?.owner !== String(userId) &&
+            !(objectPath.startsWith(`/objects/uploads/${userId}/`) && !policy)) return;
+      }
       await file.delete({ ignoreNotFound: true });
     } catch (error) {
       if (error instanceof ObjectNotFoundError) return;
@@ -283,6 +291,7 @@ export class ObjectStorageService {
     rawPath: string,
     userId: number,
     purpose?: "legacy-letter",
+    kind: import("./mediaTypes").MediaKind = "media",
   ): Promise<string> {
     const normalized = this.normalizeObjectEntityPath(rawPath);
     if (!normalized.startsWith("/objects/")) throw new ObjectNotFoundError();
@@ -293,6 +302,11 @@ export class ObjectStorageService {
       throw new Error("Upload purpose does not match the requested media entity");
     }
     const file = await this.getObjectEntityFile(normalized);
+    const [metadata] = await file.getMetadata();
+    if (!isAllowedMediaType(String(metadata.contentType ?? ""), kind) &&
+        !(purpose === "legacy-letter" && kind === "media" && isAllowedMediaType(String(metadata.contentType ?? ""), "video"))) {
+      throw new Error("Unsupported media type");
+    }
     const policy = await getObjectAclPolicy(file);
     if ((!normalized.startsWith(ownerPrefix) && !(await canClaimObject(file, String(userId)))) ||
         (policy && policy.owner !== String(userId))) {

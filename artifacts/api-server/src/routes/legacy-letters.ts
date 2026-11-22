@@ -43,6 +43,9 @@ router.put("/legacy-letters/:id", async (req, res) => {
   if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
   const existing = await db.select().from(legacyLettersTable).where(and(eq(legacyLettersTable.id, id), eq(legacyLettersTable.userId, getUserId(req)))).limit(1);
   if (existing.length === 0) return res.status(404).json({ error: "Letter not found" });
+  if (existing[0].isSealed || existing[0].status !== "draft") {
+    return res.status(409).json({ error: "Unseal this letter before editing it." });
+  }
   if (
     typeof parsed.data.mediaUrl === "string" &&
     parsed.data.mediaUrl !== existing[0].mediaUrl

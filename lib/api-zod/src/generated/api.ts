@@ -1706,17 +1706,11 @@ export const GetDashboardResponse = zod.object({
   "upcomingMessages": zod.array(zod.object({
   "id": zod.number(),
   "title": zod.string(),
-  "content": zod.string().nullish(),
-  "audioUrl": zod.string().nullish(),
   "type": zod.enum(['text', 'audio', 'video']),
   "unlockDate": zod.coerce.date(),
-  "isUnlocked": zod.boolean().describe('True only when the content is included (date reached and no passcode).'),
-  "dateReached": zod.boolean().describe('True once the unlock date has passed.'),
-  "hasPasscode": zod.boolean().describe('True if a passcode was set when the message was created.'),
-  "requiresPasscode": zod.boolean().describe('True when the date has passed but a passcode is still required to reveal content.'),
-  "recipientName": zod.string().nullish(),
-  "createdAt": zod.coerce.date()
-})),
+  "recipientName": zod.string().nullable(),
+  "hasPasscode": zod.boolean()
+}).describe('Metadata only. Sealed message bodies, media and passcode hashes are never included.')),
   "todayHabits": zod.array(zod.object({
   "id": zod.number(),
   "name": zod.string(),

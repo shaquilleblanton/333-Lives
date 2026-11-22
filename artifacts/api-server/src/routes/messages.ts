@@ -93,7 +93,7 @@ router.post("/messages", async (req, res) => {
   if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
   if (parsed.data.audioUrl) {
     try {
-      parsed.data.audioUrl = await objectStorageService.associateObjectEntity(parsed.data.audioUrl, getUserId(req));
+      parsed.data.audioUrl = await objectStorageService.associateObjectEntity(parsed.data.audioUrl, getUserId(req), undefined, parsed.data.type === "video" ? "video" : "audio");
     } catch {
       return res.status(400).json({ error: "Uploaded audio is invalid or belongs to another user" });
     }

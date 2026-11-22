@@ -34,6 +34,6 @@ export const accountDeletionsTable = pgTable("account_deletions", {
 });
 
 export const insertUserSchema = createInsertSchema(usersTable).omit({ id: true, createdAt: true });
-export const updateUserSchema = insertUserSchema.partial();
+export const updateUserSchema = insertUserSchema.pick({ name: true, avatarUrl: true, bio: true }).partial();
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof usersTable.$inferSelect;

@@ -4513,6 +4513,25 @@ components:
           enum: [confirmed, declined, pending]
       required: [status]
 
+    UpcomingMessage:
+      type: object
+      description: Metadata only. Sealed message bodies, media and passcode hashes are never included.
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        type:
+          type: string
+          enum: [text, audio, video]
+        unlockDate:
+          type: string
+          format: date-time
+        recipientName:
+          type: [string, "null"]
+        hasPasscode:
+          type: boolean
+      required: [id, title, type, unlockDate, recipientName, hasPasscode]
     Dashboard:
       type: object
       properties:
@@ -4531,7 +4550,7 @@ components:
         upcomingMessages:
           type: array
           items:
-            $ref: "#/components/schemas/Message"
+            $ref: "#/components/schemas/UpcomingMessage"
         todayHabits:
           type: array
           items:

@@ -13,6 +13,6 @@ export const affirmationsTable = pgTable("affirmations", {
 });
 
 export const insertAffirmationSchema = createInsertSchema(affirmationsTable).omit({ id: true, createdAt: true });
-export const updateAffirmationSchema = insertAffirmationSchema.partial();
+export const updateAffirmationSchema = insertAffirmationSchema.pick({ text: true, date: true, isFavorited: true }).partial();
 export type InsertAffirmation = z.infer<typeof insertAffirmationSchema>;
 export type Affirmation = typeof affirmationsTable.$inferSelect;

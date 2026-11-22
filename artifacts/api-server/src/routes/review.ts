@@ -110,7 +110,7 @@ router.get("/review/:year", async (req, res) => {
     db.select({ personId: relationshipMomentsTable.personId, name: peopleTable.name, momentCount: count() })
       .from(relationshipMomentsTable)
       .innerJoin(peopleTable, eq(relationshipMomentsTable.personId, peopleTable.id))
-      .where(and(eq(peopleTable.userId, userId), gte(relationshipMomentsTable.date, yearStart), lte(relationshipMomentsTable.date, yearEnd)))
+      .where(and(eq(relationshipMomentsTable.userId, userId), eq(peopleTable.userId, userId), gte(relationshipMomentsTable.date, yearStart), lte(relationshipMomentsTable.date, yearEnd)))
       .groupBy(relationshipMomentsTable.personId, peopleTable.name)
       .orderBy(desc(count()))
       .limit(3),
@@ -118,7 +118,7 @@ router.get("/review/:year", async (req, res) => {
     db.select({ total: count() })
       .from(relationshipMomentsTable)
       .innerJoin(peopleTable, eq(relationshipMomentsTable.personId, peopleTable.id))
-      .where(and(eq(peopleTable.userId, userId), gte(relationshipMomentsTable.date, yearStart), lte(relationshipMomentsTable.date, yearEnd))),
+      .where(and(eq(relationshipMomentsTable.userId, userId), eq(peopleTable.userId, userId), gte(relationshipMomentsTable.date, yearStart), lte(relationshipMomentsTable.date, yearEnd))),
 
     db.select({ content: journalEntriesTable.content, mood: journalEntriesTable.mood })
       .from(journalEntriesTable)

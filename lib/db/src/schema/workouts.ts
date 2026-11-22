@@ -35,10 +35,10 @@ export const workoutBlocksTable = pgTable("workout_blocks", {
 });
 
 export const insertWorkoutSessionSchema = createInsertSchema(workoutSessionsTable).omit({ id: true, createdAt: true, updatedAt: true });
-export const updateWorkoutSessionSchema = insertWorkoutSessionSchema.partial();
+export const updateWorkoutSessionSchema = insertWorkoutSessionSchema.pick({ title: true, date: true, focus: true, status: true, notes: true, position: true }).partial();
 
 export const insertWorkoutBlockSchema = createInsertSchema(workoutBlocksTable).omit({ id: true, createdAt: true });
-export const updateWorkoutBlockSchema = insertWorkoutBlockSchema.partial();
+export const updateWorkoutBlockSchema = insertWorkoutBlockSchema.pick({ kind: true, name: true, durationMin: true, position: true, completed: true, notes: true }).partial();
 
 export type InsertWorkoutSession = z.infer<typeof insertWorkoutSessionSchema>;
 export type WorkoutSession = typeof workoutSessionsTable.$inferSelect;

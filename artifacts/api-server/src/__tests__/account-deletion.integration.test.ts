@@ -152,9 +152,9 @@ describe("account deletion", () => {
       .from(peopleTable)
       .where(and(eq(peopleTable.userId, otherUserId), eq(peopleTable.name, "Linked from another account")));
     expect(linkedPerson[0].linkedUserId).toBeNull();
-    expect(mediaMocks.removeVaultFile).toHaveBeenCalledWith("test-bucket/vault/private-file");
-    expect(mediaMocks.deleteObjectEntityFile).toHaveBeenCalledWith("/objects/private/avatar-to-delete");
-    expect(mediaMocks.deleteObjectEntityFile).toHaveBeenCalledWith("/objects/private/person-to-delete");
+    expect(mediaMocks.removeVaultFile).toHaveBeenCalledWith("test-bucket/vault/private-file", deletedUserId);
+    expect(mediaMocks.deleteObjectEntityFile).toHaveBeenCalledWith("/objects/private/avatar-to-delete", deletedUserId);
+    expect(mediaMocks.deleteObjectEntityFile).toHaveBeenCalledWith("/objects/private/person-to-delete", deletedUserId);
   });
 
   it("allows the same authenticated session to retry and finish Clerk deletion", async () => {

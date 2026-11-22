@@ -18,3 +18,4 @@
 - [GitHub authentication paths](github-auth-paths.md) — Git remote credentials and Replit's GitHub connector are separate; reconnecting one does not repair the other
 - [Upload cleanup safety](upload-cleanup-safety.md) — owner ACL does not prove an upload is unassociated; cleanup must account for every media reference
 - [Store screenshot presentation](store-screenshot-presentation.md) — user requires interface-only shots without phone status indicators.
+- [API compatibility](api-compatibility.md) — security changes must preserve installed TestFlight/web clients; silently strip forbidden write fields.

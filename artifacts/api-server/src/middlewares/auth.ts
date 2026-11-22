@@ -63,8 +63,8 @@ async function resolveLocalUser(clerkUserId: string): Promise<number> {
   // Fetch the Clerk user's display name and primary email.
   const clerkUser = await clerkClient.users.getUser(clerkUserId);
   const emailAddress = clerkUser.primaryEmailAddress ?? clerkUser.emailAddresses[0];
-  const email = (emailAddress?.emailAddress ?? `${clerkUserId}@users.noreply`).toLowerCase();
   const verifiedEmail = emailAddress?.verification?.status === "verified";
+  const email = (verifiedEmail ? emailAddress.emailAddress : `${clerkUserId}@users.noreply`).toLowerCase();
   const name =
     [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" ") ||
     email.split("@")[0];
@@ -171,8 +171,7 @@ export async function requireOwner(
     }
     next();
   } catch (error) {
-    req.log.error({ err: error }, "Owner check failure");
-    res.status(500).json({ error: "Authorization failed" });
+    next(error);
   }
 }
 
@@ -186,11 +185,8 @@ export async function requireAuth(
     const clerkUserId = auth?.userId;
     if (!clerkUserId) {
       const hasAuthHeader = !!req.headers["authorization"];
-      const authPrefix = hasAuthHeader
-        ? (req.headers["authorization"] as string).slice(0, 20) + "…"
-        : "(none)";
       req.log.warn(
-        { hasAuthHeader, authPrefix, path: req.path },
+        { hasAuthHeader, path: req.path },
         "requireAuth: no userId — auth header present?",
       );
       res.status(401).json({ error: "Unauthorized" });
@@ -240,7 +236,6 @@ export async function requireAuth(
       });
       return;
     }
-    req.log.error({ err: error }, "Auth middleware failure");
-    res.status(500).json({ error: "Authentication failed" });
+    next(error);
   }
 }

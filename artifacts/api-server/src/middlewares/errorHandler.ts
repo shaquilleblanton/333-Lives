@@ -20,9 +20,12 @@ export function globalErrorHandler(
 ): void {
   if (res.headersSent) return;
 
-  const status = err instanceof HttpError ? err.status : 500;
+  const parserStatus = (err as { status?: unknown })?.status;
+  const status = err instanceof HttpError ? err.status :
+    typeof parserStatus === "number" && parserStatus >= 400 && parserStatus < 500 ? parserStatus : 500;
   const message =
-    err instanceof Error ? err.message : "Internal server error";
+    status >= 500 ? "Something went wrong. Please try again." :
+    err instanceof Error ? err.message : "Invalid request";
 
   if (status >= 500) {
     Sentry.captureException(err);

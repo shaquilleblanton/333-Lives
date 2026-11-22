@@ -51,6 +51,6 @@ export const peopleTable = pgTable("people", {
 });
 
 export const insertPersonSchema = createInsertSchema(peopleTable).omit({ id: true, createdAt: true, updatedAt: true });
-export const updatePersonSchema = insertPersonSchema.partial();
+export const updatePersonSchema = insertPersonSchema.pick({ name: true, relationship: true, bio: true, photoUrl: true, birthday: true, lostDate: true, note: true, anniversary: true, anniversaryLabel: true, reconnectDays: true, customReminders: true }).partial();
 export type InsertPerson = z.infer<typeof insertPersonSchema>;
 export type Person = typeof peopleTable.$inferSelect;

@@ -102,12 +102,12 @@ async function cleanUpAccountMedia(req: Request, media: AccountMedia): Promise<v
     ...media.vaultPaths.map((path) => ({
       kind: "vault file",
       path,
-      promise: objectStorage.removeVaultFile(path),
+      promise: objectStorage.removeVaultFile(path, getUserId(req)),
     })),
     ...media.objectPaths.map((path) => ({
       kind: "uploaded file",
       path,
-      promise: objectStorage.deleteObjectEntityFile(path),
+      promise: objectStorage.deleteObjectEntityFile(path, getUserId(req)),
     })),
   ];
 
@@ -153,9 +153,8 @@ router.get("/users/me", async (req, res) => {
 router.put("/users/me", async (req, res) => {
   const parsed = updateUserSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
-  // Identity fields are managed by the auth system, not editable via profile.
-  // isOwner is a privilege flag that must never be self-assignable.
-  const { clerkId: _clerkId, email: _email, isOwner: _isOwner, ...safe } = parsed.data;
+  // Only screen-editable profile fields survive the explicit shared schema.
+  const safe = parsed.data;
   const updated = await db.update(usersTable).set(safe).where(eq(usersTable.id, getUserId(req))).returning();
   if (updated.length === 0) return res.status(404).json({ error: "User not found" });
   return res.json(updated[0]);
@@ -221,7 +220,7 @@ router.delete("/users/me", async (req, res) => {
     });
   } catch (error) {
     req.log.error({ err: error }, "Account deletion could not remove local data");
-    return res.status(500).json({ error: "We couldn't delete your account. Please try again." });
+    throw error;
   }
 
   clearLocalUserCache(clerkUserId);

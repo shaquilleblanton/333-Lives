@@ -10,7 +10,7 @@ import {
   goalsTable,
   usersTable,
 } from "@workspace/db/schema";
-import { eq, and, desc, gte } from "drizzle-orm";
+import { eq, and, desc, gte, inArray } from "drizzle-orm";
 import { anthropic } from "@workspace/integrations-anthropic-ai";
 import { getTodayDate } from "../lib/date";
 
@@ -198,6 +198,7 @@ router.get("/anthropic/coach", async (req, res) => {
         .where(
           and(
             eq(habitCheckinsTable.date, today),
+            inArray(habitCheckinsTable.habitId, db.select({ id: habitsTable.id }).from(habitsTable).where(eq(habitsTable.userId, userId))),
           )
         )
         .limit(20),
@@ -266,8 +267,7 @@ Write a personal message to ${userName} directly (use "you"). Focus on what's wo
       intentionsSummary,
     });
   } catch (err) {
-    console.error("Coach insights error:", err);
-    return res.status(500).json({ error: "Failed to generate insights" });
+    throw err;
   }
 });
 
@@ -336,8 +336,7 @@ Rules:
 
     return res.json({ text });
   } catch (err) {
-    console.error("Affirmation generation error:", err);
-    return res.status(500).json({ error: "Failed to generate affirmation" });
+    throw err;
   }
 });
 

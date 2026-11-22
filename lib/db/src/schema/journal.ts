@@ -17,6 +17,6 @@ export const journalEntriesTable = pgTable("journal_entries", {
 });
 
 export const insertJournalEntrySchema = createInsertSchema(journalEntriesTable).omit({ id: true, createdAt: true, updatedAt: true });
-export const updateJournalEntrySchema = insertJournalEntrySchema.partial();
+export const updateJournalEntrySchema = insertJournalEntrySchema.pick({ date: true, content: true, mood: true, affirmation: true, promptId: true, promptText: true }).partial();
 export type InsertJournalEntry = z.infer<typeof insertJournalEntrySchema>;
 export type JournalEntry = typeof journalEntriesTable.$inferSelect;

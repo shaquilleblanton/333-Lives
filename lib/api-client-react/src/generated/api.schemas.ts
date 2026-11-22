@@ -1199,13 +1199,35 @@ export interface RespondToCommunityEventBody {
   status: RespondToCommunityEventBodyStatus;
 }
 
+export type UpcomingMessageType = typeof UpcomingMessageType[keyof typeof UpcomingMessageType];
+
+
+export const UpcomingMessageType = {
+  text: 'text',
+  audio: 'audio',
+  video: 'video',
+} as const;
+
+/**
+ * Metadata only. Sealed message bodies, media and passcode hashes are never included.
+ */
+export interface UpcomingMessage {
+  id: number;
+  title: string;
+  type: UpcomingMessageType;
+  unlockDate: string;
+  /** @nullable */
+  recipientName: string | null;
+  hasPasscode: boolean;
+}
+
 export interface Dashboard {
   userName: string;
   streakDays: number;
   messagesSent: number;
   goalsActive: number;
   todayIntentions: Intention[];
-  upcomingMessages: Message[];
+  upcomingMessages: UpcomingMessage[];
   todayHabits: Habit[];
   todayEvents: CalendarEvent[];
   vaultCount: number;

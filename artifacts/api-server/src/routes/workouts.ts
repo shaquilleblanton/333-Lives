@@ -149,7 +149,7 @@ router.put("/workouts/:id/blocks/:blockId", async (req, res) => {
   if (!owner.blocks.some((b) => b.id === blockId)) return res.status(404).json({ error: "Block not found" });
   const parsed = updateWorkoutBlockSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
-  await db.update(workoutBlocksTable).set(parsed.data).where(eq(workoutBlocksTable.id, blockId));
+  if (Object.keys(parsed.data).length) await db.update(workoutBlocksTable).set(parsed.data).where(eq(workoutBlocksTable.id, blockId));
   const session = await sessionWithBlocks(id, getUserId(req));
   return res.json(session);
 });

@@ -40,6 +40,7 @@ router.post("/people/:personId/moments", async (req, res) => {
 
 router.put("/people/:personId/moments/:id", async (req, res) => {
   const id = parseIntParam(req.params.id, "id");
+  const personId = parseIntParam(req.params.personId, "personId");
   const parsed = updateRelationshipMomentSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
   const updated = await db
@@ -48,6 +49,7 @@ router.put("/people/:personId/moments/:id", async (req, res) => {
     .where(
       and(
         eq(relationshipMomentsTable.id, id),
+        eq(relationshipMomentsTable.personId, personId),
         eq(relationshipMomentsTable.userId, getUserId(req))
       )
     )
@@ -58,11 +60,13 @@ router.put("/people/:personId/moments/:id", async (req, res) => {
 
 router.delete("/people/:personId/moments/:id", async (req, res) => {
   const id = parseIntParam(req.params.id, "id");
+  const personId = parseIntParam(req.params.personId, "personId");
   await db
     .delete(relationshipMomentsTable)
     .where(
       and(
         eq(relationshipMomentsTable.id, id),
+        eq(relationshipMomentsTable.personId, personId),
         eq(relationshipMomentsTable.userId, getUserId(req))
       )
     );

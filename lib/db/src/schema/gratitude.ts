@@ -16,6 +16,6 @@ export const gratitudeEntriesTable = pgTable("gratitude_entries", {
 });
 
 export const insertGratitudeEntrySchema = createInsertSchema(gratitudeEntriesTable).omit({ id: true, createdAt: true, updatedAt: true });
-export const updateGratitudeEntrySchema = insertGratitudeEntrySchema.partial();
+export const updateGratitudeEntrySchema = insertGratitudeEntrySchema.pick({ date: true, item1: true, item2: true, item3: true, reflection: true }).partial();
 export type InsertGratitudeEntry = z.infer<typeof insertGratitudeEntrySchema>;
 export type GratitudeEntry = typeof gratitudeEntriesTable.$inferSelect;

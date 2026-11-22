@@ -41,7 +41,7 @@ router.post("/voice-memos", async (req, res) => {
   if (titleRaw.length > 200) {
     return res.status(400).json({ error: "title must be at most 200 characters" });
   }
-  if (!Number.isFinite(durationSeconds) || durationSeconds < 0) {
+  if (!Number.isFinite(durationSeconds) || durationSeconds < 0 || durationSeconds > 2147483647) {
     return res.status(400).json({ error: "durationSeconds must be a non-negative number" });
   }
 

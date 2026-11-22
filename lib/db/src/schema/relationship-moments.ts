@@ -19,6 +19,6 @@ export const relationshipMomentsTable = pgTable("relationship_moments", {
 });
 
 export const insertRelationshipMomentSchema = createInsertSchema(relationshipMomentsTable).omit({ id: true, createdAt: true, updatedAt: true });
-export const updateRelationshipMomentSchema = insertRelationshipMomentSchema.partial();
+export const updateRelationshipMomentSchema = insertRelationshipMomentSchema.pick({ date: true, type: true, title: true, description: true }).partial();
 export type InsertRelationshipMoment = z.infer<typeof insertRelationshipMomentSchema>;
 export type RelationshipMoment = typeof relationshipMomentsTable.$inferSelect;

@@ -14,6 +14,6 @@ export const intentionsTable = pgTable("intentions", {
 });
 
 export const insertIntentionSchema = createInsertSchema(intentionsTable).omit({ id: true, createdAt: true, isCompleted: true });
-export const updateIntentionSchema = insertIntentionSchema.partial().extend({ isCompleted: z.boolean().optional() });
+export const updateIntentionSchema = insertIntentionSchema.pick({ text: true, order: true }).partial().extend({ isCompleted: z.boolean().optional() });
 export type InsertIntention = z.infer<typeof insertIntentionSchema>;
 export type Intention = typeof intentionsTable.$inferSelect;

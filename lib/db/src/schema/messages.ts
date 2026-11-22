@@ -23,6 +23,6 @@ export const insertMessageSchema = createInsertSchema(messagesTable).omit({
   isUnlocked: true,
   passcodeHash: true,
 });
-export const updateMessageSchema = insertMessageSchema.partial();
+export const updateMessageSchema = insertMessageSchema.pick({ title: true, content: true, audioUrl: true, type: true, unlockDate: true, recipientName: true }).partial();
 export type InsertMessage = z.infer<typeof insertMessageSchema>;
 export type Message = typeof messagesTable.$inferSelect;

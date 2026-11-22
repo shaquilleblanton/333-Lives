@@ -17,6 +17,6 @@ export const goalsTable = pgTable("goals", {
 });
 
 export const insertGoalSchema = createInsertSchema(goalsTable).omit({ id: true, createdAt: true, isCompleted: true });
-export const updateGoalSchema = insertGoalSchema.partial().extend({ isCompleted: z.boolean().optional() });
+export const updateGoalSchema = insertGoalSchema.pick({ title: true, description: true, category: true, progress: true, targetDate: true, color: true }).partial().extend({ isCompleted: z.boolean().optional() });
 export type InsertGoal = z.infer<typeof insertGoalSchema>;
 export type Goal = typeof goalsTable.$inferSelect;

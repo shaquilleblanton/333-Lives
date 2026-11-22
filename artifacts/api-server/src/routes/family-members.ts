@@ -8,6 +8,7 @@ import {
   insertFamilyMemberSchema,
   updateFamilyMemberSchema,
   insertFamilyMemberMomentSchema,
+  updateFamilyMemberMomentSchema,
 } from "@workspace/db/schema";
 import { eq, and, desc } from "drizzle-orm";
 
@@ -90,13 +91,14 @@ router.post("/family-members/:memberId/moments", async (req, res) => {
 
 router.put("/family-members/:memberId/moments/:id", async (req, res) => {
   const id = parseIntParam(req.params.id, "id");
-  const parsed = insertFamilyMemberMomentSchema.partial().safeParse(req.body);
+  const memberId = parseIntParam(req.params.memberId, "memberId");
+  const parsed = updateFamilyMemberMomentSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.message });
   const updated = await db
     .update(familyMemberMomentsTable)
     .set({ ...parsed.data, updatedAt: new Date() })
     .where(
-      and(eq(familyMemberMomentsTable.id, id), eq(familyMemberMomentsTable.userId, getUserId(req))),
+      and(eq(familyMemberMomentsTable.id, id), eq(familyMemberMomentsTable.userId, getUserId(req)), eq(familyMemberMomentsTable.memberId, memberId)),
     )
     .returning();
   if (updated.length === 0) return res.status(404).json({ error: "Moment not found" });
@@ -105,10 +107,11 @@ router.put("/family-members/:memberId/moments/:id", async (req, res) => {
 
 router.delete("/family-members/:memberId/moments/:id", async (req, res) => {
   const id = parseIntParam(req.params.id, "id");
+  const memberId = parseIntParam(req.params.memberId, "memberId");
   await db
     .delete(familyMemberMomentsTable)
     .where(
-      and(eq(familyMemberMomentsTable.id, id), eq(familyMemberMomentsTable.userId, getUserId(req))),
+      and(eq(familyMemberMomentsTable.id, id), eq(familyMemberMomentsTable.userId, getUserId(req)), eq(familyMemberMomentsTable.memberId, memberId)),
     );
   return res.json({ success: true });
 });

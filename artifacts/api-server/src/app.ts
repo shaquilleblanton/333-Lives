@@ -1,5 +1,6 @@
 import express, { type Express } from "express";
 import cors from "cors";
+import helmet from "helmet";
 import pinoHttp from "pino-http";
 import { clerkMiddleware } from "@clerk/express";
 import * as Sentry from "@sentry/node";
@@ -11,6 +12,7 @@ import {
 import router from "./routes";
 import { logger } from "./lib/logger";
 import { globalErrorHandler } from "./middlewares/errorHandler";
+import { allowOrigin, clerkSecurityOptions, createUserRateLimit, enforceAuthorizedParty } from "./middlewares/security";
 // asyncHandler (lib/asyncHandler.ts) is available for wrapping async route
 // handlers that need explicit error forwarding. Express 5 propagates async
 // rejections natively, so the global error handler below covers all routes.
@@ -40,24 +42,28 @@ app.use(
 // The Clerk proxy streams raw bytes — it must be mounted before body parsers.
 app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
 
-app.use(cors({ credentials: true, origin: true }));
-
-// Vault file uploads are raw binary (any content-type, including application/json).
-// This must be mounted BEFORE express.json() so the JSON body parser never
-// consumes an upload stream — once a readable stream is drained it cannot be re-read.
-app.use("/api/vault/:id/upload", express.raw({ type: "*/*", limit: "50mb" }));
-
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// The API artifact serves /api only; the web artifact serves HTML separately.
+// Scope headers to the API and omit CSP so shared hosting remains compatible.
+app.use("/api", helmet({ contentSecurityPolicy: false, frameguard: { action: "deny" }, referrerPolicy: { policy: "no-referrer" }, crossOriginResourcePolicy: false }));
+app.use(cors({ credentials: true, origin: allowOrigin }));
 
 // Resolve the publishable key from the incoming request host so the same
 // server can serve multiple Clerk custom domains. Falls back to
 // CLERK_PUBLISHABLE_KEY when the host doesn't map to a custom domain.
 app.use(
-  clerkMiddleware((req) => ({
-    publishableKey: process.env.CLERK_PUBLISHABLE_KEY,
-  })),
+  clerkMiddleware((req) => clerkSecurityOptions(req)),
 );
+app.use(enforceAuthorizedParty);
+app.use("/api", createUserRateLimit());
+
+// Never read a vault upload before requireAuth in the API router. Skip both
+// generic parsers even for application/json binary uploads.
+const jsonParser = express.json({ limit: "1mb" });
+const formParser = express.urlencoded({ extended: true, limit: "1mb" });
+app.use((req, res, next) => {
+  if (/^\/api\/vault\/[^/]+\/upload\/?$/.test(req.path)) return next();
+  jsonParser(req, res, (err) => err ? next(err) : formParser(req, res, next));
+});
 
 // Development-only observability check. It is intentionally unavailable in
 // production so no public route can generate artificial production incidents.

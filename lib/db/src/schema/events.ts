@@ -21,6 +21,6 @@ export const eventsTable = pgTable("events", {
 });
 
 export const insertEventSchema = createInsertSchema(eventsTable).omit({ id: true, createdAt: true });
-export const updateEventSchema = insertEventSchema.partial();
+export const updateEventSchema = insertEventSchema.pick({ title: true, description: true, type: true, startTime: true, endTime: true, isRecurring: true, recurringPattern: true, windowType: true, color: true }).partial();
 export type InsertEvent = z.infer<typeof insertEventSchema>;
 export type CalendarEvent = typeof eventsTable.$inferSelect;
