@@ -158,14 +158,19 @@ router.post("/anthropic/conversations/:id/messages", async (req, res) => {
   res.setHeader("Connection", "keep-alive");
 
   let fullResponse = "";
+  const controller = new AbortController();
+  const disconnect = () => { if (!res.writableFinished) controller.abort(); };
+  res.once("close", disconnect);
+  req.once("aborted", disconnect);
 
   try {
+    if (res.destroyed) controller.abort();
     const stream = anthropic.messages.stream({
       model: "claude-sonnet-4-6",
       max_tokens: 1024,
       system: AI_SYSTEM_PROMPT,
       messages: chatMessages,
-    });
+    }, { signal: controller.signal });
 
     for await (const event of stream) {
       if (
@@ -177,6 +182,7 @@ router.post("/anthropic/conversations/:id/messages", async (req, res) => {
       }
     }
 
+    if (controller.signal.aborted) return;
     // Save assistant reply
     await db
       .insert(aiMessagesTable)
@@ -184,11 +190,14 @@ router.post("/anthropic/conversations/:id/messages", async (req, res) => {
 
     res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
   } catch (err) {
+    if (controller.signal.aborted) return;
     Sentry.captureException(err, { tags: { feature: "ai-chat" } });
     req.log.error({ err }, "AI chat stream failed");
     res.write(`data: ${JSON.stringify({ error: "Coach couldn't reply. Please try again later." })}\n\n`);
   } finally {
-    res.end();
+    res.off("close", disconnect);
+    req.off("aborted", disconnect);
+    if (!res.destroyed) res.end();
   }
   return;
 });

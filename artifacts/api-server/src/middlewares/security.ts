@@ -43,6 +43,7 @@ export const enforceAuthorizedParty: RequestHandler = (req, _res, next) => {
 export function createUserRateLimit(max = 300, windowMs = 60_000): RequestHandler {
   const buckets = new Map<string, { count: number; until: number }>();
   return (req, res, next) => {
+    if (req.path === "/media/stream") return next();
     const userId = getAuth(req)?.userId;
     if (!userId) return next();
     const now = Date.now();
@@ -65,7 +66,7 @@ export function createUserRateLimit(max = 300, windowMs = 60_000): RequestHandle
 export function createSignedOutRateLimit(max = 300, windowMs = 60_000): RequestHandler {
   const buckets = new Map<string, { count: number; until: number }>();
   return (req, res, next) => {
-    if (getAuth(req)?.userId || req.path === "/healthz" || req.path.startsWith("/storage/public-objects/")) return next();
+    if (getAuth(req)?.userId || req.path === "/healthz" || req.path === "/media/stream" || req.path.startsWith("/storage/public-objects/")) return next();
     const key = req.ip ?? req.socket.remoteAddress ?? "unknown";
     const now = Date.now();
     if (buckets.size > 1000) for (const [ip, b] of buckets) if (b.until <= now) buckets.delete(ip);
@@ -78,3 +79,11 @@ export function createSignedOutRateLimit(max = 300, windowMs = 60_000): RequestH
     next();
   };
 }
+
+/** Record only topology, never addresses. Observe this before changing trust proxy. */
+export const logProxyHops: RequestHandler = (req, _res, next) => {
+  const forwarded = req.headers["x-forwarded-for"];
+  const count = (Array.isArray(forwarded) ? forwarded.join(",") : forwarded ?? "").split(",").filter(s => s.trim()).length;
+  req.log?.info?.({ event: "proxy_hop_observation", forwardedForCount: count }, "Proxy hop observation");
+  next();
+};

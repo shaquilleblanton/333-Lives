@@ -1,4 +1,6 @@
 import * as Sentry from "@sentry/node";
+import { redactTelemetry } from "./lib/telemetry";
+import { startUploadCleanup } from "./lib/upload-cleanup";
 
 const sentryDsn = process.env.SENTRY_DSN;
 const hasValidSentryDsn =
@@ -12,6 +14,9 @@ Sentry.init({
   enabled: hasValidSentryDsn,
   tracesSampleRate: 0.1,
   environment: process.env.NODE_ENV ?? "development",
+  beforeSend: redactTelemetry,
+  beforeSendTransaction: redactTelemetry,
+  beforeSendSpan: redactTelemetry,
 });
 
 import app from "./app";
@@ -44,6 +49,7 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+  startUploadCleanup();
 
   // Purge Cloudflare cache on every production startup so users always see
   // the latest marketing pages immediately after a deployment.

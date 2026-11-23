@@ -8,6 +8,19 @@
 import * as zod from 'zod';
 
 
+export const SetVaultSharingParams = zod.object({
+  "userId": zod.coerce.number()
+})
+
+export const SetVaultSharingBody = zod.object({
+  "enabled": zod.boolean()
+})
+
+export const SetVaultSharingResponse = zod.object({
+  "vaultSharingEnabled": zod.boolean()
+})
+
+
 export const GetCirclesResponseItem = zod.object({
   "id": zod.number(),
   "userId": zod.number(),
@@ -41,7 +54,9 @@ export const GetCircleMembersResponseItem = zod.object({
   "userId": zod.number(),
   "name": zod.string(),
   "peerCircleId": zod.number(),
-  "avatarAccessUrl": zod.string().nullish()
+  "avatarAccessUrl": zod.string().nullish(),
+  "vaultSharingEnabled": zod.boolean().optional(),
+  "vaultSharedWithMe": zod.boolean().optional()
 })
 export const GetCircleMembersResponse = zod.array(GetCircleMembersResponseItem)
 

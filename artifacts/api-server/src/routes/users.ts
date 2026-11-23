@@ -26,6 +26,7 @@ import {
 import { and, eq, sql } from "drizzle-orm";
 import { clerkClient } from "@clerk/express";
 import { ObjectStorageService } from "../lib/objectStorage";
+import { createHash } from "node:crypto";
 
 const router = Router({ caseSensitive: true });
 const objectStorage = new ObjectStorageService();
@@ -184,6 +185,7 @@ router.delete("/users/me", async (req, res) => {
     .limit(1);
   if (pending.length > 0) {
     try {
+      await objectStorage.deleteUserUploads(pending[0].deletedUserId);
       await removeClerkIdentity(clerkUserId);
       await db.delete(accountDeletionsTable).where(eq(accountDeletionsTable.id, pending[0].id));
       clearLocalUserCache(clerkUserId);
@@ -212,7 +214,7 @@ router.delete("/users/me", async (req, res) => {
   try {
     media = await collectAccountMedia(user.id, user.avatarUrl);
     await db.transaction(async (tx) => {
-      await tx.delete(familyInviteAttemptTable).where(eq(familyInviteAttemptTable.key, `circle:${user.id}`));
+      await tx.delete(familyInviteAttemptTable).where(sql`${familyInviteAttemptTable.key} in (${`circle:${user.id}`}, ${createHash("sha256").update(String(user.id)).digest("hex")})`);
       // The cleanup journal must not outlive an account's erasure.
       await tx.delete(cleanupArchiveTable).where(sql`
         ${cleanupArchiveTable.originalRow}->>'user_id'=${String(user.id)}
@@ -236,6 +238,8 @@ router.delete("/users/me", async (req, res) => {
   }
 
   clearLocalUserCache(clerkUserId);
+  // Prefix cleanup is retried from the durable deletion marker if storage fails.
+  await objectStorage.deleteUserUploads(user.id);
   await cleanUpAccountMedia(req, media);
 
   try {

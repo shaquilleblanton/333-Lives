@@ -51,6 +51,27 @@ tags:
     description: Anthropic AI — chat, life coach, and affirmation generation
 
 paths:
+  /vault/family/sharing/{userId}:
+    put:
+      operationId: setVaultSharing
+      tags: [vault]
+      parameters:
+        - in: path
+          name: userId
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VaultSharingInput" }
+      responses:
+        "200":
+          description: Only the caller's outgoing Vault permission changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VaultSharingState" }
+        "403": { description: No authorized family connection }
   /circles:
     get:
       operationId: getCircles
@@ -3547,6 +3568,16 @@ components:
       required: [name]
       properties:
         name: { type: string, minLength: 1, maxLength: 200 }
+    VaultSharingInput:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+    VaultSharingState:
+      type: object
+      required: [vaultSharingEnabled]
+      properties:
+        vaultSharingEnabled: { type: boolean }
     CircleMember:
       type: object
       required: [userId, name, peerCircleId]
@@ -3555,6 +3586,8 @@ components:
         name: { type: string }
         peerCircleId: { type: integer }
         avatarAccessUrl: { type: ["string", "null"] }
+        vaultSharingEnabled: { type: boolean }
+        vaultSharedWithMe: { type: boolean }
     CircleInvite:
       type: object
       required: [id, circleId, expiresAt]

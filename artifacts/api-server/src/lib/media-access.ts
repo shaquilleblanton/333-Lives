@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod/v4";
 import { db } from "@workspace/db";
 import { eq } from "drizzle-orm";
@@ -14,8 +14,20 @@ export const mediaReferenceSchema = z.object({
   id: z.number().int().positive(), index: z.number().int().min(0).max(9).optional(),
 });
 export type MediaReference = z.infer<typeof mediaReferenceSchema>;
-const claimsSchema = mediaReferenceSchema.extend({ viewer: z.number().int().positive(), exp: z.number().int(), unlockedMessage: z.literal(true).optional() });
-function signature(payload: string): Buffer {
+const claimsSchema = mediaReferenceSchema.extend({ viewer: z.number().int().positive(), exp: z.number().int(), kid: z.string().max(64).optional(), unlockedMessage: z.literal(true).optional() });
+function dedicatedKey() {
+  const encoded = process.env.MEDIA_TOKEN_KEY?.trim();
+  if (!encoded) return undefined;
+  const key = Buffer.from(encoded, "base64");
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(encoded) || key.length !== 32) throw new HttpError(503, "Media signing is not configured correctly.");
+  return { key, kid: `media-${createHash("sha256").update(key).digest("hex").slice(0, 16)}` };
+}
+function signature(payload: string, kid?: string): Buffer {
+  if (kid && kid !== "session-v1") {
+    const dedicated = dedicatedKey();
+    if (!dedicated || dedicated.kid !== kid) throw new HttpError(403, "This media link has expired. Refresh and try again.");
+    return createHmac("sha256", dedicated.key).update(payload).digest();
+  }
   const secret = process.env.SESSION_SECRET;
   if (!secret) throw new HttpError(503, "Media playback is temporarily unavailable.");
   const key = createHmac("sha256", secret).update("333lives-media-capability-v1").digest();
@@ -23,20 +35,21 @@ function signature(payload: string): Buffer {
 }
 export function mediaAccess(reference: MediaReference, viewer: number, now = Date.now(), unlockedMessage = false) {
   const exp = Math.floor(now / 1000) + 3600;
-  const payload = Buffer.from(JSON.stringify({ ...reference, viewer, exp, ...(reference.resource === "message" && unlockedMessage ? { unlockedMessage: true } : {}) })).toString("base64url");
-  return { url: `/api/media/stream?token=${payload}.${signature(payload).toString("base64url")}`, expiresAt: new Date(exp * 1000).toISOString() };
+  const kid = dedicatedKey()?.kid ?? "session-v1";
+  const payload = Buffer.from(JSON.stringify({ ...reference, viewer, exp, kid, ...(reference.resource === "message" && unlockedMessage ? { unlockedMessage: true } : {}) })).toString("base64url");
+  return { url: `/api/media/stream?token=${payload}.${signature(payload, kid).toString("base64url")}`, expiresAt: new Date(exp * 1000).toISOString() };
 }
 export function readMediaToken(token: string, now = Date.now()) {
   if (token.length > 2048) throw new HttpError(403, "Invalid media link.");
   const [payload, signed, extra] = token.split(".");
   if (!payload || !signed || extra) throw new HttpError(403, "Invalid media link.");
-  const actual = Buffer.from(signed, "base64url");
-  const expected = signature(payload);
-  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) throw new HttpError(403, "Invalid media link.");
   let data: unknown;
   try { data = JSON.parse(Buffer.from(payload, "base64url").toString()); } catch { throw new HttpError(403, "Invalid media link."); }
   const claims = claimsSchema.safeParse(data);
   if (!claims.success || claims.data.exp <= Math.floor(now / 1000) || claims.data.exp > Math.floor(now / 1000) + 3600) throw new HttpError(403, "This media link has expired. Refresh and try again.");
+  const actual = Buffer.from(signed, "base64url");
+  const expected = signature(payload, claims.data.kid);
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) throw new HttpError(403, "Invalid media link.");
   return claims.data;
 }
 export type ResolvedMedia = { path: string; owner: number; vaultId?: number; contentType?: string | null; size?: number };

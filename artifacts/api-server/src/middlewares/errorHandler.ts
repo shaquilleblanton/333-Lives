@@ -3,6 +3,7 @@ import * as Sentry from "@sentry/node";
 
 import { logger } from "../lib/logger";
 import { HttpError } from "../lib/params";
+import { redactTelemetry } from "../lib/telemetry";
 
 /**
  * Global Express error handler — must be registered last (4-arg signature).
@@ -31,7 +32,7 @@ export function globalErrorHandler(
     Sentry.captureException(err, (scope) => {
       scope.addEventProcessor((event) => {
         if (event.request) event.request = { ...event.request, url: event.request.url?.split("?")[0], query_string: undefined };
-        return event;
+        return redactTelemetry(event);
       });
       return scope;
     });

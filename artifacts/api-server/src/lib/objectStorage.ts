@@ -45,6 +45,23 @@ export class ObjectNotFoundError extends Error {
 
 export class ObjectStorageService {
   constructor() {}
+  /** Server-allocated namespace: includes unreferenced uploads and old Vault versions. */
+  async deleteUserUploads(userId: number): Promise<void> {
+    if (!Number.isSafeInteger(userId) || userId <= 0) throw new Error("Invalid storage owner");
+    await this.deletePrivatePrefix(`uploads/${userId}/`);
+    await this.deletePrivatePrefix(`vault/${userId}/`);
+  }
+  async deleteVaultItemFiles(userId: number, itemId: number): Promise<void> {
+    if (![userId, itemId].every(id => Number.isSafeInteger(id) && id > 0)) throw new Error("Invalid Vault owner");
+    await this.deletePrivatePrefix(`vault/${userId}/${itemId}/`);
+  }
+  private async deletePrivatePrefix(suffix: string): Promise<void> {
+    const { bucketName, objectName } = parseObjectPath(`${this.getPrivateObjectDir().replace(/\/$/, "")}/${suffix}`);
+    for await (const file of objectStorageClient.bucket(bucketName).getFilesStream({ prefix: objectName })) {
+      if (!file.name.startsWith(objectName)) throw new Error("Unexpected object outside deletion prefix");
+      await file.delete({ ignoreNotFound: true });
+    }
+  }
 
   // ── Vault-specific helpers ─────────────────────────────────────────────────
 
@@ -315,6 +332,9 @@ export class ObjectStorageService {
     if ((purpose === "legacy-letter") !== isLegacyLetterUpload) {
       throw new Error("Upload purpose does not match the requested media entity");
     }
+    return db.transaction(async tx => {
+    const [declaration] = await tx.select().from(mediaUploadsTable).where(and(eq(mediaUploadsTable.objectPath, normalized), eq(mediaUploadsTable.userId, userId))).for("update");
+    if (declaration?.cleanupClaimedAt) throw new HttpError(409, "This unused upload has expired. Please upload it again.");
     const file = await this.getObjectEntityFile(normalized);
     const [metadata] = await file.getMetadata();
     if (!isAllowedMediaType(String(metadata.contentType ?? ""), kind) &&
@@ -327,17 +347,21 @@ export class ObjectStorageService {
       throw new Error("Object belongs to another user");
     }
     const actualSize = Number(metadata.size);
-    const [declaration] = await db.select().from(mediaUploadsTable).where(and(eq(mediaUploadsTable.objectPath, normalized), eq(mediaUploadsTable.userId, userId))).limit(1);
-    const maxSize = Math.min(mediaSizeLimit(String(metadata.contentType ?? "")), declaration?.maxSize ?? Infinity);
+    const maxSize = Math.min(mediaSizeLimit(String(metadata.contentType ?? "")), declaration?.maxSize ?? Infinity, declaration?.declaredSize ?? Infinity);
     if (!Number.isSafeInteger(actualSize) || actualSize < 1) throw new Error("Unable to verify uploaded file size");
     if (actualSize > maxSize) {
       await file.delete({ ignoreNotFound: true });
       throw new HttpError(413, "The uploaded file exceeds the size limit and has been removed.");
     }
+    if (declaration && String(metadata.contentType ?? "").split(";")[0].trim().toLowerCase() !== declaration.contentType) {
+      throw new HttpError(400, "The uploaded file type does not match its declaration.");
+    }
     if (!policy || policy.owner === String(userId)) {
       await setObjectAclPolicy(file, { owner: String(userId), visibility: "private" });
     }
+    if (declaration) await tx.update(mediaUploadsTable).set({ attachedAt: declaration.attachedAt ?? new Date() }).where(eq(mediaUploadsTable.id, declaration.id));
     return normalized;
+    });
   }
 
   private assertVaultPath(filePath: string, userId?: number, itemId?: number): void {

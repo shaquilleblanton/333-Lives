@@ -10,12 +10,15 @@ import {
   updateVaultContactSchema,
   familyLinksTable,
   familyInviteAttemptTable,
+  vaultSharesTable,
+  cleanupArchiveTable,
   usersTable,
 } from "@workspace/db/schema";
-import { eq, and, or, isNotNull, isNull, gt, sql } from "drizzle-orm";
+import { eq, and, or, isNotNull, isNull, gt, sql, notLike } from "drizzle-orm";
 import { createHash, randomUUID } from "crypto";
 import { ObjectStorageService, ObjectNotFoundError } from "../lib/objectStorage";
-import { encryptBuffer, decryptBuffer, encryptVaultText, requireVaultKey } from "../lib/vaultCrypto";
+import { encryptBuffer, encryptVaultText, requireVaultKey } from "../lib/vaultCrypto";
+import { serveVaultFile } from "../lib/vault-serving";
 import { hasFamilyAccess } from "../lib/circle-access";
 import { vaultSizeLimit, MB } from "../lib/upload-limits";
 import {
@@ -25,6 +28,8 @@ import {
   isInvalidInviteAttemptThrottled,
 } from "../lib/familyInviteLifecycle";
 import { z } from "zod/v4";
+import { SetVaultSharingBody } from "@workspace/api-zod";
+import { setVaultShare, acceptLegacyVaultInvite, vaultPairKey } from "../lib/vault-sharing";
 
 const router = Router({ caseSensitive: true });
 const objectStorageService = new ObjectStorageService();
@@ -52,6 +57,10 @@ router.get("/vault", async (req, res) => {
   const rows = await db.select().from(vaultItemsTable).where(eq(vaultItemsTable.userId, getUserId(req)));
   const result = rows.filter((v) => !category || v.category === category);
   return res.json(result);
+});
+router.put("/vault/family/sharing/:userId", async (req, res) => {
+  const { enabled } = SetVaultSharingBody.parse(req.body);
+  return res.json(await setVaultShare(getUserId(req), parseIntParam(req.params.userId), enabled));
 });
 
 router.post("/vault", async (req, res) => {
@@ -177,21 +186,13 @@ router.get("/vault/:id/file", async (req, res) => {
   }
 
   try {
-    const { data: encrypted, originalContentType } = await objectStorageService.loadVaultFile(
-      item.fileUrl, item.userId, item.id,
-    );
-    const plaintext = decryptBuffer(encrypted);
-
-    const ct = item.mimeType ?? originalContentType ?? "application/octet-stream";
+    const ct = item.mimeType ?? "application/octet-stream";
     const safeName = (item.name || "file").replace(/[^a-zA-Z0-9._-]/g, "_");
     const ext = ct.split("/")[1]?.split(";")[0]?.split("+")[0] ?? "bin";
     const downloadName = safeName.includes(".") ? safeName : `${safeName}.${ext}`;
 
-    res.setHeader("Content-Type", ct);
-    res.setHeader("Content-Disposition", `attachment; filename="${downloadName}"`);
-    res.setHeader("Content-Length", String(plaintext.length));
-    res.setHeader("Cache-Control", "private, no-store");
-    return res.end(plaintext);
+    await serveVaultFile(req, res, userId, { path: item.fileUrl, owner: item.userId, vaultId: item.id, contentType: ct, size: item.sizeBytes ?? undefined }, downloadName);
+    return;
   } catch (err) {
     if (err instanceof ObjectNotFoundError) {
       return res.status(404).json({ error: "File not found in storage" });
@@ -243,19 +244,15 @@ router.delete("/vault/:id", async (req, res) => {
     .limit(1);
 
   // ── DB-first deletion sequence ────────────────────────────────────────────
-  // Delete the database row FIRST. If the row delete fails, the encrypted
-  // object in storage is untouched and the user's file remains retrievable.
-  // Only after the row is committed do we best-effort delete the storage blob.
-  // An orphaned ciphertext in storage is preferable to a missing file that
-  // the database still advertises.
-  await db
-    .delete(vaultItemsTable)
-    .where(and(eq(vaultItemsTable.id, id), eq(vaultItemsTable.userId, getUserId(req))));
-
-  // Best-effort: clean up the encrypted blob from GCS.
-  if (rows[0]?.fileUrl) {
-    objectStorageService.deleteVaultFile(rows[0].fileUrl, getUserId(req), id).catch((err) => req.log.warn({ err }, "Vault deletion cleanup failed"));
-  }
+  // The whole item prefix includes replaced v1 originals, even if migration
+  // already changed file_url. Do not erase archive pointers until storage succeeds.
+  await objectStorageService.deleteVaultItemFiles(getUserId(req), id);
+  await db.transaction(async tx => {
+    await tx.delete(vaultItemsTable).where(and(eq(vaultItemsTable.id, id), eq(vaultItemsTable.userId, getUserId(req))));
+    await tx.delete(cleanupArchiveTable).where(and(eq(cleanupArchiveTable.sourceTable, "vault_items"),
+      sql`${cleanupArchiveTable.originalRow}->>'user_id' = ${String(getUserId(req))}`,
+      sql`${cleanupArchiveTable.originalRow}->>'id' = ${String(id)}`));
+  });
 
   return res.json({ success: true });
 });
@@ -288,10 +285,11 @@ router.get("/vault/family/items", async (req, res) => {
       ),
     );
 
-  const candidates = links.flatMap((l) => {
+  const grants = await db.select({ owner: vaultSharesTable.ownerId }).from(vaultSharesTable).where(and(eq(vaultSharesTable.viewerId, userId), eq(vaultSharesTable.enabled, true)));
+  const candidates = [...new Set([...grants.map(g => g.owner), ...links.flatMap((l) => {
     const other = l.inviterId === userId ? l.inviteeId : l.inviterId;
     return other !== null ? [other] : [];
-  });
+  })])];
   const access = await Promise.all(candidates.map(id => hasFamilyAccess(userId, id)));
   const memberIds = candidates.filter((_id, index) => access[index]);
 
@@ -344,6 +342,7 @@ router.get("/vault/family/members", async (req, res) => {
     .where(
       and(
         isNotNull(familyLinksTable.acceptedAt),
+        notLike(familyLinksTable.token, "circle-%"),
         isNull(familyLinksTable.revokedAt),
         or(
           eq(familyLinksTable.inviterId, userId),
@@ -489,7 +488,7 @@ router.post("/vault/family/invite/:token/accept", async (req, res) => {
   }
   const link = links[0];
 
-  if (link.acceptedAt) return res.status(409).json({ error: "Invite already accepted" });
+  if (link.acceptedAt && (link.inviteeId !== userId || link.revokedAt)) return res.status(409).json({ error: "Invite already accepted" });
   if (link.inviterId === userId) return res.status(400).json({ error: "Cannot accept your own invite" });
   if (link.revokedAt || isFamilyInviteExpired(link.createdAt, link.expiresAt, now)) {
     const count = await recordInvalidInviteAttempt();
@@ -498,46 +497,7 @@ router.post("/vault/family/invite/:token/accept", async (req, res) => {
     return;
   }
 
-  // Check for existing link between these two users
-  const existing = await db
-    .select({ id: familyLinksTable.id })
-    .from(familyLinksTable)
-    .where(
-      and(
-        isNotNull(familyLinksTable.acceptedAt),
-        or(
-          and(eq(familyLinksTable.inviterId, link.inviterId), eq(familyLinksTable.inviteeId, userId)),
-          and(eq(familyLinksTable.inviteeId, link.inviterId), eq(familyLinksTable.inviterId, userId)),
-        ),
-      ),
-    )
-    .limit(1);
-  if (existing.length > 0) return res.status(409).json({ error: "Already linked with this user" });
-
-  const updated = await db
-    .update(familyLinksTable)
-    .set({ inviteeId: userId, acceptedAt: now })
-    .where(
-      and(
-        eq(familyLinksTable.token, token),
-        isNull(familyLinksTable.acceptedAt),
-        isNull(familyLinksTable.revokedAt),
-        or(
-          gt(familyLinksTable.expiresAt, now),
-          and(
-            isNull(familyLinksTable.expiresAt),
-            gt(familyLinksTable.createdAt, new Date(now.getTime() - FAMILY_INVITE_TTL_MS)),
-          ),
-        ),
-      ),
-    )
-    .returning();
-
-  if (updated.length === 0) {
-    res.status(409).json({ error: "Invite already accepted or revoked" });
-    return;
-  }
-  return res.json({ success: true, linkedAt: updated[0].acceptedAt });
+  return res.json(await acceptLegacyVaultInvite(link.id, link.inviterId, userId, now));
 });
 
 /**
@@ -548,17 +508,14 @@ router.delete("/vault/family/members/:linkId", async (req, res) => {
   const userId = getUserId(req);
   const linkId = parseIntParam(req.params.linkId, "linkId");
 
-  await db
-    .delete(familyLinksTable)
-    .where(
-      and(
-        eq(familyLinksTable.id, linkId),
-        or(
-          eq(familyLinksTable.inviterId, userId),
-          eq(familyLinksTable.inviteeId, userId),
-        ),
-      ),
-    );
+  await db.transaction(async tx => {
+    const [link] = await tx.select().from(familyLinksTable).where(and(eq(familyLinksTable.id, linkId), or(eq(familyLinksTable.inviterId, userId), eq(familyLinksTable.inviteeId, userId))));
+    if (!link?.inviteeId) return;
+    const a = link.inviterId, b = link.inviteeId;
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${vaultPairKey(a, b)}))`);
+    await tx.delete(familyLinksTable).where(or(and(eq(familyLinksTable.inviterId, a), eq(familyLinksTable.inviteeId, b)), and(eq(familyLinksTable.inviterId, b), eq(familyLinksTable.inviteeId, a))));
+    await tx.delete(vaultSharesTable).where(or(and(eq(vaultSharesTable.ownerId, a), eq(vaultSharesTable.viewerId, b)), and(eq(vaultSharesTable.ownerId, b), eq(vaultSharesTable.viewerId, a))));
+  });
 
   return res.json({ success: true });
 });

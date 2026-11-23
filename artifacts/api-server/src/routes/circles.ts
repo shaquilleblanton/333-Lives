@@ -3,11 +3,12 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, or, eq, isNull, gt, sql } from "drizzle-orm";
 import { z } from "zod/v4";
 import { db } from "@workspace/db";
-import { circlesTable, circleMembersTable, circleInvitesTable, peopleTable, usersTable, familyLinksTable, familyInviteAttemptTable } from "@workspace/db/schema";
+import { circlesTable, circleMembersTable, circleInvitesTable, peopleTable, usersTable, familyLinksTable, familyInviteAttemptTable, vaultSharesTable } from "@workspace/db/schema";
 import { getUserId } from "../middlewares/auth";
 import { HttpError, parseIntParam } from "../lib/params";
-import { areBlocked } from "../lib/circle-access";
+import { areBlocked, hasFamilyAccess } from "../lib/circle-access";
 import { mediaAccess } from "../lib/media-access";
+import { vaultPairKey } from "../lib/vault-sharing";
 
 const router = Router({ caseSensitive: true });
 type Store = Pick<typeof db, "select" | "insert" | "update" | "delete">;
@@ -36,6 +37,7 @@ async function removeConnection(circleId: number, memberId: number) {
   await db.transaction(async tx => {
     const [circle] = await tx.select().from(circlesTable).where(eq(circlesTable.id, circleId)).for("update");
     if (!circle) throw new HttpError(404, "Circle not found");
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${vaultPairKey(circle.userId, memberId)}))`);
     const [member] = await tx.select().from(circleMembersTable).where(and(eq(circleMembersTable.circleId, circleId), eq(circleMembersTable.userId, memberId)));
     if (!member) return;
     await tx.delete(circleMembersTable).where(or(eq(circleMembersTable.id, member.id),
@@ -43,6 +45,9 @@ async function removeConnection(circleId: number, memberId: number) {
     await refreshLink(tx, circle.userId, memberId);
     await refreshLink(tx, memberId, circle.userId);
     if (circle.isFamily) {
+      await tx.delete(vaultSharesTable).where(or(
+        and(eq(vaultSharesTable.ownerId, circle.userId), eq(vaultSharesTable.viewerId, memberId)),
+        and(eq(vaultSharesTable.ownerId, memberId), eq(vaultSharesTable.viewerId, circle.userId))));
       // An explicit Family removal revokes legacy Vault grants too.
       await tx.update(familyLinksTable).set({ revokedAt: new Date() }).where(or(
         and(eq(familyLinksTable.inviterId, circle.userId), eq(familyLinksTable.inviteeId, memberId)),
@@ -65,9 +70,11 @@ router.get("/circles/:id/members", async (req, res) => {
   await ownedCircle(id, getUserId(req));
   const rows = await db.select({ userId: usersTable.id, name: usersTable.name, avatarUrl: usersTable.avatarUrl, peerCircleId: circleMembersTable.peerCircleId })
     .from(circleMembersTable).innerJoin(usersTable, eq(usersTable.id, circleMembersTable.userId)).where(eq(circleMembersTable.circleId, id));
-  return res.json(rows.map(({ avatarUrl, ...member }) => ({ ...member,
+  return res.json(await Promise.all(rows.map(async ({ avatarUrl, ...member }) => ({ ...member,
+    vaultSharingEnabled: await hasFamilyAccess(member.userId, getUserId(req)),
+    vaultSharedWithMe: await hasFamilyAccess(getUserId(req), member.userId),
     avatarAccessUrl: avatarUrl?.startsWith("/objects/") ? mediaAccess({ resource: "avatar", id: member.userId }, getUserId(req)).url : avatarUrl,
-  })));
+  }))));
 });
 router.delete("/circles/:id/members/:userId", async (req, res) => {
   const id = parseIntParam(req.params.id);
@@ -76,7 +83,16 @@ router.delete("/circles/:id/members/:userId", async (req, res) => {
   return res.json({ success: true });
 });
 router.post("/circles/:id/leave", async (req, res) => {
-  await removeConnection(parseIntParam(req.params.id), getUserId(req));
+  const id = parseIntParam(req.params.id), userId = getUserId(req);
+  const [circle] = await db.select().from(circlesTable).where(eq(circlesTable.id, id));
+  if (!circle) throw new HttpError(404, "Circle not found");
+  if (circle.userId === userId) {
+    // An own reciprocal circle may contain several unrelated connections.
+    // Never guess and remove them all.
+    const members = await db.select().from(circleMembersTable).where(eq(circleMembersTable.circleId, id));
+    if (members.length > 1) throw new HttpError(400, "Choose the other person's circle to leave this connection.");
+    for (const member of members) await removeConnection(id, member.userId);
+  } else await removeConnection(id, userId);
   return res.json({ success: true });
 });
 router.post("/circles/:id/invites", async (req, res) => {
@@ -127,9 +143,7 @@ router.post("/circles/invites/accept", async (req, res) => {
     const users = await tx.select({ id: usersTable.id, name: usersTable.name }).from(usersTable).where(or(eq(usersTable.id, userId), eq(usersTable.id, source.userId)));
     await linkPerson(tx, userId, source.userId, users.find(u => u.id === source.userId)!.name, source.isFamily);
     await linkPerson(tx, source.userId, userId, users.find(u => u.id === userId)!.name, source.isFamily);
-    if (source.isFamily) {
-      await tx.insert(familyLinksTable).values({ inviterId: source.userId, inviteeId: userId, token: `circle-${randomBytes(32).toString("hex")}`, acceptedAt: now });
-    }
+    // Circle membership never creates Vault permissions, in either direction.
     await tx.update(circleInvitesTable).set({ acceptedAt: now }).where(eq(circleInvitesTable.id, invite.id));
     return { circleId: reciprocal.id, memberUserId: source.userId };
   });

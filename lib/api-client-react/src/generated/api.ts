@@ -154,6 +154,8 @@ import type {
   VaultFamilyMember,
   VaultItem,
   VaultPendingFamilyInvite,
+  VaultSharingInput,
+  VaultSharingState,
   VoiceMemo,
   WorkoutSession
 } from './api.schemas';
@@ -184,6 +186,71 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getSetVaultSharingUrl = (userId: number,) => {
+
+
+
+
+  return `/api/vault/family/sharing/${userId}`
+}
+
+export const setVaultSharing = async (userId: number,
+    vaultSharingInput: VaultSharingInput, options?: RequestInit): Promise<VaultSharingState> => {
+
+  return customFetch<VaultSharingState>(getSetVaultSharingUrl(userId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(vaultSharingInput)
+  }
+);}
+
+
+
+
+export const getSetVaultSharingMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setVaultSharing>>, TError,{userId: number;data: BodyType<VaultSharingInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setVaultSharing>>, TError,{userId: number;data: BodyType<VaultSharingInput>}, TContext> => {
+
+const mutationKey = ['setVaultSharing'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setVaultSharing>>, {userId: number;data: BodyType<VaultSharingInput>}> = (props) => {
+          const {userId,data} = props ?? {};
+
+          return  setVaultSharing(userId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetVaultSharingMutationResult = NonNullable<Awaited<ReturnType<typeof setVaultSharing>>>
+    export type SetVaultSharingMutationBody = BodyType<VaultSharingInput>
+    export type SetVaultSharingMutationError = ErrorType<void>
+
+    export const useSetVaultSharing = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setVaultSharing>>, TError,{userId: number;data: BodyType<VaultSharingInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof setVaultSharing>>,
+        TError,
+        {userId: number;data: BodyType<VaultSharingInput>},
+        TContext
+      > => {
+      return useMutation(getSetVaultSharingMutationOptions(options));
+    }
 
 export const getGetCirclesUrl = () => {
 

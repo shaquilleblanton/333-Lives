@@ -3,6 +3,8 @@ import {
   getGetCircleInvitesQueryKey,
   getGetCircleMembersQueryKey,
   getGetCirclesQueryKey,
+  getGetVaultFamilyItemsQueryKey,
+  getGetVaultFamilyMembersQueryKey,
   useCreateCircle,
   useCreateCircleInvite,
   useGetCircleInvites,
@@ -11,6 +13,7 @@ import {
   useLeaveCircle,
   useRemoveCircleMember,
   useRevokeCircleInvite,
+  useSetVaultSharing,
 } from "@workspace/api-client-react";
 import type { Circle, CircleInvite, CircleMember } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -55,6 +58,79 @@ function initials(name: string) {
   return name.split(" ").filter(Boolean).map((n) => n[0]).join("").slice(0, 2).toUpperCase() || "?";
 }
 
+function confirmShare(name: string, onOk: () => void) {
+  const title = `Share your Family Vault with ${name}?`;
+  const body = `${name} will be able to see the Vault items you've marked Family. Nothing else in your Vault changes, and this doesn't give you access to theirs. You can turn this off any time.`;
+  if (Platform.OS === "web") {
+    if (typeof window !== "undefined" && window.confirm(`${title}\n\n${body}`)) onOk();
+    return;
+  }
+  Alert.alert(title, body, [
+    { text: "Cancel", style: "cancel" },
+    { text: "Share", onPress: onOk },
+  ]);
+}
+
+export function VaultSharingControl({ circle, member }: { circle: Circle; member: CircleMember }) {
+  const colors = useColors();
+  const qc = useQueryClient();
+  const setSharing = useSetVaultSharing();
+  const [failed, setFailed] = useState<boolean | null>(null);
+  const enabled = member.vaultSharingEnabled === true;
+  const theyShare = member.vaultSharedWithMe === true;
+
+  function send(next: boolean) {
+    setFailed(null);
+    setSharing.mutate({ userId: member.userId, data: { enabled: next } }, {
+      onSuccess: () => {
+        qc.invalidateQueries({ queryKey: getGetCircleMembersQueryKey(circle.id) });
+        qc.invalidateQueries({ queryKey: getGetVaultFamilyItemsQueryKey() });
+        qc.invalidateQueries({ queryKey: getGetVaultFamilyMembersQueryKey() });
+      },
+      onError: () => setFailed(next),
+    });
+  }
+  function toggle() {
+    if (setSharing.isPending) return;
+    if (enabled) send(false);
+    else confirmShare(member.name, () => send(true));
+  }
+
+  return (
+    <View style={s.vaultBox}>
+      <Pressable
+        testID={`toggle-vault-share-${member.userId}`}
+        accessibilityRole="switch"
+        accessibilityState={{ checked: enabled, disabled: setSharing.isPending }}
+        accessibilityLabel={`Share my Family Vault items with ${member.name}`}
+        disabled={setSharing.isPending}
+        onPress={toggle}
+        style={s.vaultRow}
+      >
+        <Text style={[s.vaultLabel, { color: colors.foreground }]}>Share my Family Vault items with {member.name}</Text>
+        {setSharing.isPending ? <ActivityIndicator color={colors.primary} /> : (
+          <View style={[s.track, { backgroundColor: enabled ? colors.primary : colors.border }]}>
+            <View style={[s.thumb, { backgroundColor: colors.card, alignSelf: enabled ? "flex-end" : "flex-start" }]} />
+          </View>
+        )}
+      </Pressable>
+      <Text testID={`text-vault-share-state-${member.userId}`} style={[s.vaultNote, { color: colors.mutedForeground }]}>
+        {enabled ? `On. ${member.name} can see your Family Vault items.` : `Off. ${member.name} can't see anything in your Vault.`}
+      </Text>
+      <Text testID={`text-vault-shared-with-me-${member.userId}`} style={[s.vaultNote, { color: colors.mutedForeground }]}>
+        {theyShare
+          ? `${member.name} shares their Family Vault items with you. That's their choice, separate from yours.`
+          : `${member.name} hasn't shared their Vault with you. That's their choice, separate from yours.`}
+      </Text>
+      {failed !== null ? (
+        <Pressable testID={`retry-vault-share-${member.userId}`} onPress={() => send(failed)}>
+          <Text style={[s.vaultNote, { color: colors.destructive }]}>Couldn't update Vault sharing. Nothing changed. Tap to retry.</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
 function MemberRow({ circle, member }: { circle: Circle; member: CircleMember }) {
   const colors = useColors();
   const qc = useQueryClient();
@@ -66,7 +142,8 @@ function MemberRow({ circle, member }: { circle: Circle; member: CircleMember })
     qc.invalidateQueries({ queryKey: getGetCirclesQueryKey() });
   };
   return (
-    <View testID={`circle-member-${member.userId}`} style={[s.memberRow, { borderColor: colors.border }]}>
+    <View style={[s.memberWrap, { borderColor: colors.border }]}>
+    <View testID={`circle-member-${member.userId}`} style={s.memberRow}>
       <SignedImage
         accessUrl={member.avatarAccessUrl}
         mediaRef={member.avatarAccessUrl ? { resource: "avatar", id: member.userId } : null}
@@ -83,7 +160,7 @@ function MemberRow({ circle, member }: { circle: Circle; member: CircleMember })
           <Pressable
             testID={`leave-member-${member.userId}`}
             hitSlop={8}
-            onPress={() => confirm("Leave their circle?", `You'll be removed from ${member.name}'s group. They stay in yours.`, "Leave",
+            onPress={() => confirm("Leave their circle?", `This ends your connection with ${member.name}. You'll be removed from their group and they'll be removed from yours, and any Vault sharing between you stops.`, "Leave",
               () => leave.mutate({ id: member.peerCircleId }, { onSuccess: refresh, onError: () => Alert.alert("Couldn't leave", "Please try again.") }))}
           >
             <Feather name="log-out" size={16} color={colors.mutedForeground} />
@@ -99,6 +176,8 @@ function MemberRow({ circle, member }: { circle: Circle; member: CircleMember })
         </View>
       )}
     </View>
+    {circle.isFamily ? <VaultSharingControl circle={circle} member={member} /> : null}
+    </View>
   );
 }
 
@@ -107,7 +186,7 @@ function InviteRow({ circle, invite }: { circle: Circle; invite: CircleInvite })
   const qc = useQueryClient();
   const revoke = useRevokeCircleInvite();
   return (
-    <View testID={`circle-invite-${invite.id}`} style={[s.memberRow, { borderColor: colors.border }]}>
+    <View testID={`circle-invite-${invite.id}`} style={[s.memberRow, s.divider, { borderColor: colors.border }]}>
       <Feather name="link" size={14} color={colors.mutedForeground} />
       <Text style={[s.inviteText, { color: colors.mutedForeground }]}>
         Pending link · expires {new Date(invite.expiresAt).toLocaleDateString()}
@@ -276,7 +355,15 @@ const s = StyleSheet.create({
   cardHead: { flexDirection: "row", alignItems: "center", gap: 10 },
   cardTitle: { fontFamily: fonts.serif, fontSize: 18 },
   badge: { fontFamily: fonts.subSemibold, fontSize: 9, letterSpacing: 1, borderWidth: 1, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
-  memberRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth },
+  memberWrap: { borderTopWidth: StyleSheet.hairlineWidth, paddingBottom: 4 },
+  memberRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8 },
+  divider: { borderTopWidth: StyleSheet.hairlineWidth },
+  vaultBox: { marginLeft: 42, gap: 4, paddingBottom: 6 },
+  vaultRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  vaultLabel: { flex: 1, fontFamily: fonts.body, fontSize: 13, lineHeight: 18 },
+  vaultNote: { fontFamily: fonts.body, fontSize: 12, lineHeight: 17 },
+  track: { width: 38, height: 22, borderRadius: 11, padding: 2, justifyContent: "center" },
+  thumb: { width: 18, height: 18, borderRadius: 9 },
   avatar: { width: 32, height: 32, borderRadius: 16 },
   memberName: { flex: 1, fontFamily: fonts.bodyMedium, fontSize: 15 },
   inviteText: { flex: 1, fontFamily: fonts.body, fontSize: 12 },

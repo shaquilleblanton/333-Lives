@@ -4,6 +4,8 @@ import {
   getGetCircleInvitesQueryKey,
   getGetCircleMembersQueryKey,
   getGetCirclesQueryKey,
+  getGetVaultFamilyItemsQueryKey,
+  getGetVaultFamilyMembersQueryKey,
   useCreateCircle,
   useCreateCircleInvite,
   useGetCircleInvites,
@@ -12,6 +14,7 @@ import {
   useLeaveCircle,
   useRemoveCircleMember,
   useRevokeCircleInvite,
+  useSetVaultSharing,
 } from "@workspace/api-client-react";
 import type { Circle, CircleMember } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -30,10 +33,66 @@ import { inviteUrl, parseInviteInput, shareOrCopy } from "@/lib/invite";
 import { cn } from "@/lib/utils";
 import { SignedImg } from "@/components/signed-media";
 
-type Pending = { kind: "remove" | "leave"; circle: Circle; member: CircleMember } | null;
+type Pending = { kind: "remove" | "leave" | "share"; circle: Circle; member: CircleMember } | null;
 
 function initials(name: string) {
   return name.split(" ").filter(Boolean).map((n) => n[0]).join("").slice(0, 2).toUpperCase() || "?";
+}
+
+export function VaultSharingControl({ circle, member, onAskShare }: { circle: Circle; member: CircleMember; onAskShare: () => void }) {
+  const qc = useQueryClient();
+  const setSharing = useSetVaultSharing();
+  const [failed, setFailed] = useState<boolean | null>(null);
+  const enabled = member.vaultSharingEnabled === true;
+  const theyShare = member.vaultSharedWithMe === true;
+
+  function turnOff() {
+    setFailed(null);
+    setSharing.mutate({ userId: member.userId, data: { enabled: false } }, {
+      onSuccess: () => invalidateVaultSharing(qc, circle.id),
+      onError: () => setFailed(false),
+    });
+  }
+
+  return (
+    <div className="pl-12 pb-2 space-y-1">
+      <label className="flex items-center gap-3 cursor-pointer">
+        <span className="flex-1 text-sm text-foreground">Share my Family Vault items with {member.name}</span>
+        {setSharing.isPending && <Loader2 className="w-4 h-4 animate-spin text-primary" />}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={enabled}
+          aria-label={`Share my Family Vault items with ${member.name}`}
+          data-testid={`switch-vault-share-${member.userId}`}
+          disabled={setSharing.isPending}
+          onClick={() => (enabled ? turnOff() : onAskShare())}
+          className={cn("relative w-10 h-6 rounded-full border transition-colors disabled:opacity-50", enabled ? "bg-primary border-primary" : "bg-muted border-border")}
+        >
+          <span className={cn("absolute top-0.5 left-0.5 w-[18px] h-[18px] rounded-full bg-card transition-transform", enabled && "translate-x-4")} />
+        </button>
+      </label>
+      <p data-testid={`text-vault-share-state-${member.userId}`} className="text-xs text-muted-foreground">
+        {enabled ? `On. ${member.name} can see your Family Vault items.` : `Off. ${member.name} can't see anything in your Vault.`}
+      </p>
+      <p data-testid={`text-vault-shared-with-me-${member.userId}`} className="text-xs text-muted-foreground">
+        {theyShare
+          ? `${member.name} shares their Family Vault items with you. That's their choice, separate from yours.`
+          : `${member.name} hasn't shared their Vault with you. That's their choice, separate from yours.`}
+      </p>
+      {failed !== null && (
+        <button data-testid={`button-retry-vault-share-${member.userId}`} className="text-xs text-red-400 underline" onClick={turnOff}>
+          Couldn't update Vault sharing. Nothing changed. Retry
+        </button>
+      )}
+    </div>
+  );
+}
+
+function invalidateVaultSharing(qc: ReturnType<typeof useQueryClient>, circleId: number) {
+  qc.invalidateQueries({ queryKey: getGetCircleMembersQueryKey(circleId) });
+  qc.invalidateQueries({ queryKey: getGetVaultFamilyItemsQueryKey() });
+  qc.invalidateQueries({ queryKey: getGetVaultFamilyMembersQueryKey() });
 }
 
 function CircleCard({ circle, onAsk }: { circle: Circle; onAsk: (p: Pending) => void }) {
@@ -79,7 +138,8 @@ function CircleCard({ circle, onAsk }: { circle: Circle; onAsk: (p: Pending) => 
           ) : (
             <ul className="divide-y divide-border/40">
               {(members.data ?? []).map((m) => (
-                <li key={m.userId} data-testid={`row-member-${m.userId}`} className="flex items-center gap-3 py-2.5">
+                <li key={m.userId}>
+                <div data-testid={`row-member-${m.userId}`} className="flex items-center gap-3 py-2.5">
                   <div className="w-9 h-9 rounded-full overflow-hidden bg-primary/10 border border-primary/30 flex items-center justify-center text-primary text-xs font-subheading">
                     <SignedImg accessUrl={m.avatarAccessUrl} mediaRef={m.avatarAccessUrl ? { resource: "avatar", id: m.userId } : null} alt={m.name} className="w-full h-full object-cover" fallback={initials(m.name)} />
                   </div>
@@ -90,6 +150,8 @@ function CircleCard({ circle, onAsk }: { circle: Circle; onAsk: (p: Pending) => 
                   <Button variant="ghost" size="sm" data-testid={`button-remove-${m.userId}`} title="Remove connection" className="text-destructive-foreground hover:text-red-400" onClick={() => onAsk({ kind: "remove", circle, member: m })}>
                     <UserX className="w-4 h-4" />
                   </Button>
+                </div>
+                {circle.isFamily && <VaultSharingControl circle={circle} member={m} onAskShare={() => onAsk({ kind: "share", circle, member: m })} />}
                 </li>
               ))}
             </ul>
@@ -121,6 +183,7 @@ export default function Circles() {
   const createCircle = useCreateCircle();
   const remove = useRemoveCircleMember();
   const leave = useLeaveCircle();
+  const share = useSetVaultSharing();
   const qc = useQueryClient();
   const { toast } = useToast();
   const [, setLocation] = useLocation();
@@ -133,6 +196,13 @@ export default function Circles() {
   function confirmPending() {
     if (!pending) return;
     const { kind, circle, member } = pending;
+    if (kind === "share") {
+      share.mutate({ userId: member.userId, data: { enabled: true } }, {
+        onSuccess: () => { invalidateVaultSharing(qc, circle.id); setPending(null); },
+        onError: () => toast({ title: "Couldn't turn on Vault sharing", description: "Nothing changed. Please try again.", variant: "destructive" }),
+      });
+      return;
+    }
     const done = {
       onSuccess: () => {
         qc.invalidateQueries({ queryKey: getGetCircleMembersQueryKey(circle.id) });
@@ -197,17 +267,19 @@ export default function Circles() {
       <AlertDialog open={!!pending} onOpenChange={(o) => !o && setPending(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{pending?.kind === "remove" ? "Remove connection?" : "Leave their group?"}</AlertDialogTitle>
+            <AlertDialogTitle>{pending?.kind === "share" ? `Share your Family Vault with ${pending.member.name}?` : pending?.kind === "remove" ? "Remove connection?" : "Leave their group?"}</AlertDialogTitle>
             <AlertDialogDescription>
-              {pending?.kind === "remove"
+              {pending?.kind === "share"
+                ? `${pending.member.name} will be able to see the Vault items you've marked Family. Nothing else in your Vault changes, and this doesn't give you access to theirs. You can turn this off any time.`
+                : pending?.kind === "remove"
                 ? `This removes ${pending?.member.name} from this group and you from theirs.`
-                : `You'll be removed from ${pending?.member.name}'s group.`}
+                : `This ends your connection with ${pending?.member.name}. You'll be removed from their group and they'll be removed from yours, and any Vault sharing between you stops.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction data-testid="button-confirm-circle-action" onClick={(e) => { e.preventDefault(); confirmPending(); }}>
-              {remove.isPending || leave.isPending ? "Working" : pending?.kind === "remove" ? "Remove" : "Leave"}
+              {remove.isPending || leave.isPending || share.isPending ? "Working" : pending?.kind === "share" ? "Share" : pending?.kind === "remove" ? "Remove" : "Leave"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

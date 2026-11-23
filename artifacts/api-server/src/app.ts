@@ -12,7 +12,7 @@ import {
 import router from "./routes";
 import { logger } from "./lib/logger";
 import { globalErrorHandler } from "./middlewares/errorHandler";
-import { allowOrigin, clerkSecurityOptions, createUserRateLimit, createSignedOutRateLimit, enforceAuthorizedParty } from "./middlewares/security";
+import { allowOrigin, clerkSecurityOptions, createUserRateLimit, createSignedOutRateLimit, enforceAuthorizedParty, logProxyHops } from "./middlewares/security";
 import { requireAuth } from "./middlewares/auth";
 // asyncHandler (lib/asyncHandler.ts) is available for wrapping async route
 // handlers that need explicit error forwarding. Express 5 propagates async
@@ -45,6 +45,7 @@ app.use(
   }),
 );
 
+app.use(logProxyHops);
 // The Clerk proxy streams raw bytes — it must be mounted before body parsers.
 app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
 

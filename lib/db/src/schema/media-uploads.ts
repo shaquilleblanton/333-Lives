@@ -8,5 +8,7 @@ export const mediaUploadsTable = pgTable("media_uploads", {
   declaredSize: integer("declared_size").notNull(),
   maxSize: integer("max_size").notNull(),
   feature: text("feature").notNull(),
+  attachedAt: timestamp("attached_at", { withTimezone: true }),
+  cleanupClaimedAt: timestamp("cleanup_claimed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, t => [index("media_uploads_user_idx").on(t.userId)]);

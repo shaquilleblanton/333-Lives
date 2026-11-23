@@ -26,32 +26,12 @@ import {
   vaultItemsTable,
   voiceMemosTable,
 } from "@workspace/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { eq, sql, and, gte } from "drizzle-orm";
+import { hasObjectReference } from "../lib/upload-references";
+import { HttpError } from "../lib/params";
 
 const router: IRouter = Router({ caseSensitive: true });
 const objectStorageService = new ObjectStorageService();
-
-async function hasObjectReference(objectPath: string): Promise<boolean> {
-  const references = await Promise.all([
-    db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.avatarUrl, objectPath)).limit(1),
-    db.select({ id: voiceMemosTable.id }).from(voiceMemosTable).where(eq(voiceMemosTable.objectPath, objectPath)).limit(1),
-    db.select({ id: messagesTable.id }).from(messagesTable).where(eq(messagesTable.audioUrl, objectPath)).limit(1),
-    db.select({ id: storyAnswersTable.id }).from(storyAnswersTable).where(eq(storyAnswersTable.audioUrl, objectPath)).limit(1),
-    db.select({ id: legacyLettersTable.id }).from(legacyLettersTable).where(eq(legacyLettersTable.mediaUrl, objectPath)).limit(1),
-    db.select({ id: memoryCollectionsTable.id }).from(memoryCollectionsTable).where(eq(memoryCollectionsTable.coverUrl, objectPath)).limit(1),
-    db.select({ id: collectionItemsTable.id }).from(collectionItemsTable).where(eq(collectionItemsTable.mediaUrl, objectPath)).limit(1),
-    db.select({ id: peopleTable.id }).from(peopleTable).where(eq(peopleTable.photoUrl, objectPath)).limit(1),
-    db.select({ id: familyMembersTable.id }).from(familyMembersTable).where(eq(familyMembersTable.photoUrl, objectPath)).limit(1),
-    db.select({ id: pulsePostsTable.id }).from(pulsePostsTable).where(eq(pulsePostsTable.mediaUrl, objectPath)).limit(1),
-    db.select({ id: vaultItemsTable.id }).from(vaultItemsTable).where(eq(vaultItemsTable.fileUrl, objectPath)).limit(1),
-    db.select({ id: lifeEventsTable.id })
-      .from(lifeEventsTable)
-      .where(sql`${lifeEventsTable.mediaUrls} @> ${JSON.stringify([{ objectPath }])}::jsonb`)
-      .limit(1),
-  ]);
-
-  return references.some(rows => rows.length > 0);
-}
 
 /**
  * POST /storage/uploads/request-url
@@ -71,20 +51,18 @@ router.post("/storage/uploads/request-url", requireAuth, inputPolicy, async (req
   try {
     const { name, size, contentType } = parsed.data;
 
-    const uploadURL = await objectStorageService.getObjectEntityUploadURL(
-      getUserId(req),
-      parsed.data.purpose,
-    );
-    const objectPath = objectStorageService.normalizeObjectEntityPath(uploadURL);
-    await db.insert(mediaUploadsTable).values({ userId: getUserId(req), objectPath, declaredSize: size, ...limits });
-
-    res.json(
-      RequestUploadUrlResponse.parse({
-        uploadURL,
-        objectPath,
-        metadata: { name, size, contentType },
-      }),
-    );
+    const userId = getUserId(req);
+    const result = await db.transaction(async tx => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`upload-urls:${userId}`}))`);
+      const [count] = await tx.select({ count: sql<number>`count(*)::int` }).from(mediaUploadsTable)
+        .where(and(eq(mediaUploadsTable.userId, userId), gte(mediaUploadsTable.createdAt, new Date(Date.now() - 3600_000))));
+      if (count.count >= 60) throw new HttpError(429, "You've requested many uploads. Please try again in an hour.");
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL(userId, parsed.data.purpose);
+      const objectPath = objectStorageService.normalizeObjectEntityPath(uploadURL);
+      await tx.insert(mediaUploadsTable).values({ userId, objectPath, declaredSize: size, ...limits });
+      return { uploadURL, objectPath, metadata: { name, size, contentType } };
+    });
+    res.json(RequestUploadUrlResponse.parse(result));
   } catch (error) {
     req.log.error({ err: error }, "Error generating upload URL");
     throw error;

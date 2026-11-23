@@ -12,7 +12,8 @@ export function mediaSizeLimit(type: string): number {
 /** Vault preserves its existing office/RTF/JSON document formats as downloads. */
 export function vaultSizeLimit(type: string): number {
   const mime = normalizedMime(type);
-  return /^application\/(?:rtf|json|vnd\.openxmlformats-officedocument\.[a-z0-9.+-]+)$/.test(mime) ? 25 * MB : mediaSizeLimit(mime);
+  if (!/^application\/(?:rtf|json|vnd\.openxmlformats-officedocument\.[a-z0-9.+-]+)$/.test(mime)) mediaSizeLimit(mime);
+  return 25 * MB;
 }
 export function uploadDeclaration(size: number, contentType: string, feature?: string, purpose?: string) {
   const mime = normalizedMime(contentType);

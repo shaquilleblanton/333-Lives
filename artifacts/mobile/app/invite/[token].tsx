@@ -65,9 +65,14 @@ export default function InviteScreen() {
         <Text style={[s.title, { color: colors.foreground }]}>{done ? "You're connected" : "You've been invited"}</Text>
         <Text style={[s.body, { color: colors.mutedForeground }]}>
           {done
-            ? "You now share a private connection. You'll each see the other in your own groups."
+            ? "You now share a private connection. You'll each see the other in your own groups. Nothing from your Vault is shared unless you turn it on for this person in Chosen Family."
             : "Someone wants to add you to their chosen family on 333 Lives. Accepting creates a private two-way connection."}
         </Text>
+        {!done ? (
+          <Text testID="text-invite-sharing" style={[s.body, { color: colors.mutedForeground }]}>
+            Joining shares your What's Good posts and shared events with each other. Nothing from either Vault is shared unless each of you separately turns it on.
+          </Text>
+        ) : null}
 
         {done ? (
           <Pressable testID="button-invite-done" onPress={() => router.replace("/(tabs)/life/circles" as any)} style={[s.btn, { backgroundColor: colors.primary }]}>

@@ -20,12 +20,22 @@ export interface CircleInput {
   name: string;
 }
 
+export interface VaultSharingInput {
+  enabled: boolean;
+}
+
+export interface VaultSharingState {
+  vaultSharingEnabled: boolean;
+}
+
 export interface CircleMember {
   userId: number;
   name: string;
   peerCircleId: number;
   /** @nullable */
   avatarAccessUrl?: string | null;
+  vaultSharingEnabled?: boolean;
+  vaultSharedWithMe?: boolean;
 }
 
 export interface CircleInvite {

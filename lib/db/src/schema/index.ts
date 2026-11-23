@@ -1,3 +1,4 @@
+export * from "./phase3c";
 export * from "./integrity";
 export * from "./circles";
 export * from "./ai-usage";

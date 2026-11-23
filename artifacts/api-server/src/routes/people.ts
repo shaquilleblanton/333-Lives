@@ -191,33 +191,8 @@ router.put("/people/:id", async (req, res) => {
 });
 
 // PATCH /people/:id/circle-link — owner-only: link a Person to a user account and toggle circle membership.
-router.patch("/people/:id/circle-link", requireOwner, async (req, res) => {
-  const id = parseIntParam(req.params.id, "id");
-  if (!Number.isFinite(id)) return res.status(400).json({ error: "Invalid id" });
-
-  const { linkedUserId, isCircle } = req.body as { linkedUserId?: number | null; isCircle?: boolean };
-
-  if (linkedUserId !== undefined && linkedUserId !== null && !Number.isInteger(linkedUserId)) {
-    return res.status(400).json({ error: "linkedUserId must be an integer or null" });
-  }
-  if (isCircle !== undefined && typeof isCircle !== "boolean") {
-    return res.status(400).json({ error: "isCircle must be a boolean" });
-  }
-
-  const existing = await db.select({ id: peopleTable.id }).from(peopleTable).where(eq(peopleTable.id, id)).limit(1);
-  if (existing.length === 0) return res.status(404).json({ error: "Person not found" });
-
-  const patch: Record<string, unknown> = { updatedAt: new Date() };
-  if (linkedUserId !== undefined) patch.linkedUserId = linkedUserId;
-  if (isCircle !== undefined) patch.isCircle = isCircle;
-
-  const updated = await db
-    .update(peopleTable)
-    .set(patch)
-    .where(eq(peopleTable.id, id))
-    .returning();
-
-  return res.json(updated[0]);
+router.patch("/people/:id/circle-link", async (_req, res) => {
+  return res.status(410).json({ error: "Direct circle linking has been retired. Please use a circle invite." });
 });
 
 router.delete("/people/:id", async (req, res) => {

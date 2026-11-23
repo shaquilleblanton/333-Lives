@@ -61,6 +61,7 @@ add("POST", "/anthropic/conversations", "title");
 add("POST", "/anthropic/conversations/:id/messages", "content");
 add("POST", "/anthropic/affirmations/generate", "");
 add("POST", "/vault/family/invite", "");
+add("PUT", "/vault/family/sharing/:userId", "enabled");
 add("POST", "/vault/family/invite/:token/accept", "");
 add("POST", "/admin/purge-cache", "");
 add("POST", "/storage/uploads/request-url", "name size contentType purpose feature");

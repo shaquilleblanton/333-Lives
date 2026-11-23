@@ -20,7 +20,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { ClerkLoaded, ClerkLoading, ClerkProvider } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { setBaseUrl } from "@workspace/api-client-react";
+import { setBaseUrl, redactTelemetry } from "@workspace/api-client-react";
 import { Redirect, Stack, usePathname } from "expo-router";
 import * as Sentry from "@sentry/react-native";
 import * as SplashScreen from "expo-splash-screen";
@@ -41,6 +41,9 @@ Sentry.init({
   enabled: !!process.env.EXPO_PUBLIC_SENTRY_DSN,
   tracesSampleRate: 0.2,
   environment: __DEV__ ? "development" : "production",
+  beforeSend: redactTelemetry,
+  beforeSendTransaction: redactTelemetry,
+  beforeSendSpan: redactTelemetry,
 });
 
 // Expo bundles run outside the web proxy and need absolute URLs to reach the
