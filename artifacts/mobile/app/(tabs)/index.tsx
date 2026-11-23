@@ -46,6 +46,8 @@ import { router } from "expo-router";
 import { TodayAffirmation } from "@/components/TodayAffirmation";
 import { TodayHabitsStrip } from "@/components/TodayHabitsStrip";
 import { useLocalNow } from "@/hooks/useLocalNow";
+import { useAuth } from "@clerk/expo";
+import { offerRemindersAfterFirstIntention, rescheduleReminders } from "@/utils/reminders";
 
 const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
 const WEB_BOTTOM_INSET = Platform.OS === "web" ? 100 : 0;
@@ -76,6 +78,7 @@ function todayLabel(now: Date): string {
 }
 
 export default function TodayScreen() {
+  const { userId } = useAuth();
   const now = useLocalNow();
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -209,6 +212,10 @@ export default function TodayScreen() {
     return createIntention
       .mutateAsync({ data: { text, order, date: day } })
       .then(() => {
+        if (userId) {
+          void offerRemindersAfterFirstIntention(userId).catch(() => {});
+          void rescheduleReminders(userId).catch(() => {});
+        }
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         setDrafts((d) => (d[order]?.trim() === text ? { ...d, [order]: "" } : d));
       })

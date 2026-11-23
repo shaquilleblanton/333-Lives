@@ -2,9 +2,9 @@
 
 ## Build numbers
 
-The latest successful cloud builds are iOS 39 and Android 11. The current local
-baselines are iOS 39 and Android 11. Production uses local version sourcing and
-`autoIncrement: true`, so the next production builds become **iOS 40 and Android 12**.
+TestFlight already contains iOS build 41. The local iOS baseline is **41**.
+Production uses local version sourcing and `autoIncrement: true`, so the next
+production iOS build becomes **42**. This preparation targets iOS only.
 Keep version 1.0.0 and both application identifiers unchanged.
 
 The CLI updates local numbers during a production build. Commit those updates
@@ -23,16 +23,12 @@ Check the latest EAS/store numbers again before starting a later release.
 
 ## iOS build (not started by this preparation)
 
-From artifacts/mobile, after confirming the release checkout and API:
+After confirming the release checkout and API, use the workspace's iOS publishing
+flow when authorized. No build or submission was run during Phase 4.
+See `../../docs/phase4-report.md` for capabilities, linking prerequisites, and
+the remaining owner-only review checklist.
 
-```sh
-eas build --platform ios --profile production --non-interactive
-```
-
-This builds but does not submit the app. Do not add `--auto-submit` until the
-release has been validated and submission is explicitly approved.
-
-## Android blockers
+## Deferred platform credentials (not part of this release)
 
 - Resolve the exposed signing key before producing/submitting the next release.
   The historical android_keystore.zip/android.p12 exposure is not repaired by

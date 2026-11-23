@@ -20,6 +20,7 @@ import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
 import { useSignInSteps } from "@/hooks/useSignInSteps";
 import { SignInChallenge } from "@/components/SignInChallenge";
+import { AppleSignIn } from "@/components/AppleSignIn";
 import { navigateAfterAuth } from "@/utils/authNavigation";
 import { clearPendingSignup, setPendingSignup } from "@/utils/pendingSignup";
 
@@ -126,6 +127,7 @@ export default function SignInScreen() {
         Sign in to continue your 333 journey
       </Text>
 
+      <AppleSignIn />
       <Pressable
         testID="signin-google"
         accessibilityRole="button"

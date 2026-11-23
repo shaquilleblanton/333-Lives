@@ -1,4 +1,5 @@
 import React from "react";
+jest.mock("@/components/AppleSignIn", () => ({ AppleSignIn: () => null }));
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 

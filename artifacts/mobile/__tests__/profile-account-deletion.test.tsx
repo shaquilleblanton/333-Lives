@@ -17,6 +17,7 @@ jest.mock("expo-linking", () => ({
   openURL: jest.fn(() => Promise.resolve()),
 }));
 jest.mock("@clerk/expo", () => ({
+  useAuth: () => ({ userId: "profile-test" }),
   useClerk: () => ({ signOut: mockSignOut }),
 }));
 jest.mock("expo-secure-store", () => ({ deleteItemAsync: jest.fn(() => Promise.resolve()) }));

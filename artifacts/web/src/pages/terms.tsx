@@ -1,4 +1,6 @@
 import { Link } from "wouter";
+import { LegalShell } from "@/components/site-chrome";
+import { INVITE_DISCLOSURE, VAULT_SHARING_DISCLOSURE } from "@/lib/public-copy";
 
 const SECTIONS = [
   {
@@ -7,7 +9,7 @@ const SECTIONS = [
     body: (
       <>
         <p>
-          These Terms of Service ("Terms") form a legally binding agreement between you and 333 Lives Enterprises. LLC
+          These Terms of Service ("Terms") form a legally binding agreement between you and 333 Lives Enterprises LLC
           ("333 Lives," "we," "us," or "our"), a limited liability company organized under the laws of North Carolina,
           USA.
         </p>
@@ -26,7 +28,7 @@ const SECTIONS = [
         333 Lives is a personal growth and life documentation platform. It lets you record daily intentions, habits,
         gratitude, journal entries, life events, goals, workouts, legacy letters, future messages, memories, and
         Secure Vault documents. The Service also includes family and circle sharing features, an AI coaching assistant,
-        and a community Pulse feed.
+        and a What's Good feed for your circles.
       </p>
     ),
   },
@@ -96,13 +98,12 @@ const SECTIONS = [
         <p>The Service includes optional features that allow you to share content with others:</p>
         <ul className="list-disc pl-5 mt-2 space-y-2">
           <li>
-            <strong>Family group:</strong> Content you mark as "Family" or post to the Family Pulse feed is visible
-            to people who have accepted your family invitation. You are responsible for managing your family group
-            and revoking access when appropriate.
+            <strong>My Circles and invitations:</strong> {INVITE_DISCLOSURE} Posts you share to What's Good are
+            visible to members of the circle you post to. You can delete your own posts at any time.
           </li>
           <li>
-            <strong>Pulse / circle:</strong> Posts you share to a Pulse circle are visible to all members of that
-            circle. You can delete your own posts at any time.
+            <strong>Vault sharing:</strong> {VAULT_SHARING_DISCLOSURE} You are responsible for managing and turning
+            off access when appropriate.
           </li>
         </ul>
         <p className="mt-3">
@@ -132,19 +133,13 @@ const SECTIONS = [
   },
   {
     id: "purchases",
-    title: "8. Purchases and Subscriptions",
+    title: "8. Pricing",
     body: (
       <>
         <p>
-          Some features may require a paid subscription or one-time purchase, processed through the Apple App Store
-          or Google Play Store. Pricing, billing cycles, and refund policies are governed by the applicable platform's
-          terms.
-        </p>
-        <p className="mt-3">
-          Subscription fees are charged at the beginning of each billing period. You may cancel your subscription at
-          any time through the platform's subscription management settings; cancellation takes effect at the end of
-          the current billing period. We do not issue partial refunds for unused portions of a subscription period
-          except as required by applicable law.
+          333 Lives does not currently offer subscriptions or in-app purchases. If we introduce paid features or
+          change pricing in the future, we will give you notice before any charge applies, and any purchase will be
+          governed by the terms presented at that time and by the applicable platform's terms.
         </p>
       </>
     ),
@@ -174,8 +169,8 @@ const SECTIONS = [
     body: (
       <p>
         The Service and its original content (excluding User Content), features, and functionality are and will
-        remain the exclusive property of 333 Lives Enterprises. LLC. The 333 Lives name, logo, and related marks
-        are trademarks of 333 Lives Enterprises. LLC and may not be used without prior written permission.
+        remain the exclusive property of 333 Lives Enterprises LLC. The 333 Lives name, logo, and related marks
+        are trademarks of 333 Lives Enterprises LLC and may not be used without prior written permission.
       </p>
     ),
   },
@@ -185,7 +180,8 @@ const SECTIONS = [
     body: (
       <>
         <p>
-          You may stop using the Service and delete your account at any time by contacting us at{" "}
+          You may stop using the Service and delete your account at any time from Profile → Delete account in the
+          iOS app or on the web, or by emailing{" "}
           <a href="mailto:support@333lives.app" className="text-amber-400 hover:underline">support@333lives.app</a>.
         </p>
         <p className="mt-3">
@@ -213,7 +209,7 @@ const SECTIONS = [
     title: "13. Limitation of Liability",
     body: (
       <p>
-        TO THE FULLEST EXTENT PERMITTED BY APPLICABLE LAW, 333 LIVES ENTERPRISES. LLC AND ITS OFFICERS, DIRECTORS,
+        TO THE FULLEST EXTENT PERMITTED BY APPLICABLE LAW, 333 LIVES ENTERPRISES LLC AND ITS OFFICERS, DIRECTORS,
         EMPLOYEES, AND AGENTS SHALL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE
         DAMAGES, OR ANY LOSS OF DATA, PROFITS, OR GOODWILL, ARISING OUT OF OR IN CONNECTION WITH YOUR USE OF THE
         SERVICE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGES. OUR TOTAL LIABILITY TO YOU FOR ALL CLAIMS
@@ -252,7 +248,7 @@ const SECTIONS = [
       <>
         <p>Questions about these Terms:</p>
         <div className="mt-3 space-y-1">
-          <p><strong>333 Lives Enterprises. LLC</strong></p>
+          <p><strong>333 Lives Enterprises LLC</strong></p>
           <p>North Carolina, USA</p>
           <p>Email: <a href="mailto:support@333lives.app" className="text-amber-400 hover:underline">support@333lives.app</a></p>
         </div>
@@ -263,43 +259,15 @@ const SECTIONS = [
 
 export default function Terms() {
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-[#F5F0E8]" style={{ fontFamily: "system-ui, sans-serif", lineHeight: 1.8 }}>
-      <div className="max-w-3xl mx-auto px-6 py-16 pb-24">
-
-        {/* Brand */}
-        <div className="border-b border-amber-400/20 pb-6 mb-14">
-          <Link to="/">
-            <span className="text-xl font-bold tracking-[0.15em] text-amber-400 cursor-pointer hover:text-amber-300 transition-colors">
-              333 LIVES
-            </span>
-          </Link>
-        </div>
-
-        <h1 className="text-4xl font-bold text-amber-400 mb-2">Terms of Service</h1>
-        <p className="text-gray-500 text-sm mb-2">Effective date: August 21, 2026</p>
-        <p className="text-amber-300/60 text-xs italic mb-12">
-          333 Lives Enterprises. LLC · North Carolina, USA
-        </p>
-
-        {/* Sections */}
-        <div className="space-y-0">
-          {SECTIONS.map(({ id, title, body }) => (
-            <div key={id} id={id}>
-              <h2 className="text-lg font-semibold text-amber-400 mt-10 mb-3">{title}</h2>
-              <div className="text-gray-300 text-sm leading-relaxed">{body}</div>
-            </div>
-          ))}
-        </div>
-
-        {/* Footer */}
-        <div className="mt-16 pt-6 border-t border-amber-400/15 flex flex-wrap gap-4 items-center justify-between text-xs text-gray-600">
-          <span>&copy; 2026 333 Lives Enterprises. LLC. All rights reserved.</span>
-          <div className="flex gap-4">
-            <Link to="/privacy-policy" className="text-amber-400/70 hover:text-amber-400 transition-colors">Privacy Policy</Link>
-            <Link to="/support" className="text-amber-400/70 hover:text-amber-400 transition-colors">Support</Link>
-          </div>
-        </div>
+    <LegalShell title="Terms of Service" eyebrow="Legal">
+      <div className="space-y-0">
+        {SECTIONS.map(({ id, title, body }) => (
+          <section key={id} id={id} aria-labelledby={`${id}-h`}>
+            <h2 id={`${id}-h`} className="text-base md:text-lg text-[hsl(var(--gold))] mt-12 mb-3">{title}</h2>
+            <div className="legal-body text-[hsl(var(--parchment)/0.78)] text-[15px] leading-relaxed">{body}</div>
+          </section>
+        ))}
       </div>
-    </div>
+    </LegalShell>
   );
 }

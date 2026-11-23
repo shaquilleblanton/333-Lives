@@ -22,6 +22,7 @@ import { useColors } from "@/hooks/useColors";
 import { navigateAfterAuth } from "@/utils/authNavigation";
 import { clearPendingSignup, getPendingSignup } from "@/utils/pendingSignup";
 import { authErrorMessage } from "@/hooks/useSignInSteps";
+import { AppleSignIn } from "@/components/AppleSignIn";
 
 import { useWarmUpBrowser } from "./sign-in";
 
@@ -218,7 +219,7 @@ export default function SignUpScreen() {
       />
       <Text style={[styles.title, { color: colors.foreground }]}>Begin your legacy</Text>
       <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
-        {pendingSignup ? `Finish your Google account${pendingSignup.email ? ` for ${pendingSignup.email}` : ""}` : "Create your 333 Lives account"}
+        {pendingSignup ? `Finish your account${pendingSignup.email ? ` for ${pendingSignup.email}` : ""}` : "Create your 333 Lives account"}
       </Text>
 
       <View style={[styles.ageGate, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -285,10 +286,11 @@ export default function SignUpScreen() {
         )}
       </View>
 
+      <AppleSignIn ageConfirmed={canCreateAccount} />
       <Pressable
         testID="signup-google"
         accessibilityRole="button"
-        accessibilityLabel={pendingSignup ? "Confirm age and finish Google sign-up" : "Continue with Google"}
+        accessibilityLabel={pendingSignup ? "Confirm age and finish sign-up" : "Continue with Google"}
         style={({ pressed }) => [
           styles.ssoButton,
           { backgroundColor: colors.card, borderColor: colors.border },
@@ -302,7 +304,7 @@ export default function SignUpScreen() {
           <ActivityIndicator color={colors.foreground} size="small" />
         ) : (
           <Text style={[styles.ssoButtonText, { color: colors.foreground }]}>
-            {pendingSignup ? "Create Google account" : "Continue with Google"}
+            {pendingSignup ? "Finish account" : "Continue with Google"}
           </Text>
         )}
       </Pressable>

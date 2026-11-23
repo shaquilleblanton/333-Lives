@@ -8,6 +8,7 @@ import React from "react";
 import { Platform, StyleSheet, View, useColorScheme } from "react-native";
 
 import { useColors } from "@/hooks/useColors";
+import { ReminderLifecycle } from "@/components/ReminderLifecycle";
 
 function ClassicTabLayout() {
   const colors = useColors();
@@ -128,5 +129,5 @@ export default function TabLayout() {
   if (!isLoaded) return null;
   if (!isSignedIn) return <Redirect href="/(auth)/sign-in" />;
 
-  return <ClassicTabLayout />;
+  return <><ReminderLifecycle /><ClassicTabLayout /></>;
 }

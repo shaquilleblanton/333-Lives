@@ -1,4 +1,5 @@
-import { Link } from "wouter";
+import { LegalShell } from "@/components/site-chrome";
+import { AI_CONSENT_DISCLOSURE, AI_DATA_DISCLOSURE, INVITE_DISCLOSURE, VAULT_SHARING_DISCLOSURE } from "@/lib/public-copy";
 
 const SECTIONS = [
   {
@@ -7,7 +8,7 @@ const SECTIONS = [
     body: (
       <>
         <p>
-          333 Lives Enterprises. LLC ("333 Lives," "we," "us," or "our") operates the 333 Lives mobile application and
+          333 Lives Enterprises LLC ("333 Lives," "we," "us," or "our") operates the 333 Lives mobile application and
           website (collectively, the "Service"). This Privacy Policy explains what personal information we collect, how
           we use it, with whom we share it, and the choices you have over your data.
         </p>
@@ -36,15 +37,14 @@ const SECTIONS = [
           for an eligible Vault item (see Section 5).</p>
 
         <h3 className="font-semibold text-amber-300/90 mt-4 mb-1">Media and Uploaded Files</h3>
-        <p>Photos, audio memos, voice-story answers, Pulse media, and documents you upload. We store these files in
+        <p>Photos, audio memos, voice-story answers, What's Good media, and documents you upload. We store these files in
           access-controlled object storage to provide the feature you selected. Vault files receive an additional
           server-side AES-256-GCM encryption layer before storage.</p>
 
         <h3 className="font-semibold text-amber-300/90 mt-4 mb-1">Family and Circle Information</h3>
         <p>Names, relationships, birthdays, anniversaries, photos, notes, and other details you add to My Circle or
-          Family Tree. If you invite someone to your Family group, we collect their email address to send the invitation
-          and link accounts after acceptance. Circle sharing is based on people you designate for Circle sharing who
-          also have a linked 333 Lives account.</p>
+          Family Tree. {INVITE_DISCLOSURE} Circle sharing is limited to members of
+          that circle who have a linked 333 Lives account.</p>
 
         <h3 className="font-semibold text-amber-300/90 mt-4 mb-1">Vault and Estate Information</h3>
         <p>Secure Vault can contain highly sensitive documents and details, including trusted-contact names,
@@ -93,11 +93,13 @@ const SECTIONS = [
           the active app experience. Some features attempt to remove their associated files at the same time; not
           every feature has an automated file-cleanup workflow. Encrypted backup copies and unlinked storage objects
           may persist until they are removed through operational storage maintenance.</p>
-        <p className="mt-3">You can start account deletion from Profile → Delete account in the app. The app removes
-          your account records and local app data, then signs you out. Associated media cleanup is best effort and
-          may require additional time. Authentication-account deletion is requested through Clerk and the app retries
-          that request when appropriate. If deletion does not complete after a retry, or you cannot use the in-app
-          control, contact us using the address in Section 13 so we can help verify and complete the request.</p>
+        <p className="mt-3">You can delete your account yourself: in the iOS app open Profile → Delete account, or on the
+          web open Profile → Delete account, then type DELETE and confirm. This removes your account records, clears
+          local app data, and signs you out. Associated media cleanup is best effort and may require additional time.
+          Authentication-account deletion is requested through Clerk and retried when appropriate. If deletion does
+          not complete, or you cannot use the in-app control, email{" "}
+          <a href="mailto:support@333lives.app" className="text-amber-400 hover:underline">support@333lives.app</a>{" "}
+          and we will help verify and complete the request.</p>
       </>
     ),
   },
@@ -113,15 +115,13 @@ const SECTIONS = [
           letters, future messages, memos, memories, Family Tree entries, and private Secure Vault items are visible
           only to you. No family member or other user can access them through the Service.</p>
 
-        <h3 className="font-semibold text-amber-300/90 mt-4 mb-1">Family-visible</h3>
-        <p>When you mark an eligible Secure Vault item as "Family," only people with an accepted family link can
-          access it. Family-visible Vault records can reveal the item's owner name, category, title, details, file
-          presence, and the shared file itself. Family access does not grant access to your private reflections,
-          habits, or other private content.</p>
+        <h3 className="font-semibold text-amber-300/90 mt-4 mb-1">Family-visible Vault items</h3>
+        <p>{VAULT_SHARING_DISCLOSURE} Either of you can turn your own direction off. Family-visible Vault records can reveal the item's owner
+          name, category, title, details, file presence, and the shared file itself. Family access never grants
+          access to your private reflections, habits, or other private content.</p>
 
-        <h3 className="font-semibold text-amber-300/90 mt-4 mb-1">Pulse / Circle</h3>
-        <p>Pulse posts are visible to the linked 333 Lives accounts in your Circle—not automatically to every accepted
-          Family member. Circle members can see the post, its author name, and reactions as the feature displays them.
+        <h3 className="font-semibold text-amber-300/90 mt-4 mb-1">What's Good / My Circles</h3>
+        <p>What's Good posts are visible to the linked 333 Lives accounts in the circle you post to. Posting never shares anything with family Vault links. Members of that circle can see the post, its author name, and reactions as the feature displays them.
           You can delete your own post. Non-persistent posts stop appearing after 24 hours; persistent posts remain
           available until deleted. Expired or deleted media may remain in protected storage temporarily as described
           in Section 4.</p>
@@ -137,7 +137,7 @@ const SECTIONS = [
           disclosure is necessary to protect rights, property, or safety.</p>
 
         <h3 className="font-semibold text-amber-300/90 mt-4 mb-1">Business Transfers</h3>
-        <p>If 333 Lives Enterprises. LLC is involved in a merger, acquisition, or asset sale, your data may be
+        <p>If 333 Lives Enterprises LLC is involved in a merger, acquisition, or asset sale, your data may be
           transferred as part of that transaction. We will notify you before your data becomes subject to a
           materially different privacy policy.</p>
 
@@ -150,19 +150,15 @@ const SECTIONS = [
     title: "6. AI Features",
     body: (
       <>
-        <p>333 Lives offers optional AI-powered features including coaching conversations, daily affirmations, and
-          reflective insights. These features are powered by the Anthropic Claude API.</p>
-        <p className="mt-3">When you use AI Chat, the message you submit is sent to Anthropic's servers to generate a
-          response. Life Coach and Affirmations also send a limited, feature-specific summary from your account: your
-          name and streak count, plus relevant recent intentions, active goal titles/progress, and habit names or
-          check-in summaries. This content is subject to{" "}
+        <p>333 Lives offers optional AI features: Coach chat, daily affirmations, and reflective insights, powered
+          by Claude from Anthropic PBC. {AI_CONSENT_DISCLOSURE}</p>
+        <p className="mt-3">{AI_DATA_DISCLOSURE} This content is subject to{" "}
           <a href="https://www.anthropic.com/privacy" className="text-amber-400 hover:underline" target="_blank" rel="noopener noreferrer">
             Anthropic's Privacy Policy
-          </a>. We have enabled the "do not train on customer data" setting available under our agreement.</p>
-        <p className="mt-3">AI conversations are stored in your account so you can review them later. You can delete
-          individual conversations from within the app. We do not automatically send journals, Vault content, Family
-          Tree information, or other private content to AI; Coach and Affirmations use only the limited summaries
-          described above to provide their requested feature.</p>
+          </a>. Provider retention and processing are governed by the applicable API terms; do not submit information you do not want processed by an AI provider.</p>
+        <p className="mt-3">AI conversations are stored in your account so you can review them later, and you can
+          delete individual conversations in the app. AI responses can be inaccurate and are not medical, legal,
+          financial, or mental-health advice.</p>
       </>
     ),
   },
@@ -218,8 +214,8 @@ const SECTIONS = [
         <p>We use the following measures to protect your data:</p>
         <ul className="list-disc pl-5 mt-2 space-y-1">
           <li>All data is transmitted over encrypted TLS/HTTPS connections</li>
-          <li>Secure Vault files are encrypted at rest with AES-256-GCM before storage</li>
-          <li>Authentication is managed by Clerk Inc., which uses industry-standard OAuth 2.0 / OIDC flows</li>
+          <li>Secure Vault files are encrypted on our servers with AES-256-GCM before storage</li>
+          <li>Authentication is managed by Clerk, Inc., our identity provider</li>
           <li>Server-side access controls enforce ownership and family-link boundaries on every request</li>
         </ul>
         <p className="mt-3">Secure Vault encryption is managed by the Service so authorized server processes can
@@ -255,8 +251,8 @@ const SECTIONS = [
         </ul>
         <p className="mt-3">To exercise any of these rights, contact us at{" "}
           <a href="mailto:support@333lives.app" className="text-amber-400 hover:underline">support@333lives.app</a>.
-          We may need to verify your identity before fulfilling a request. We currently process deletion and export
-          requests through support rather than an automated in-app control.</p>
+          We may need to verify your identity before fulfilling a request. Account deletion is also available
+          directly in Profile → Delete account on iOS and the web; data export requests are handled through support.</p>
       </>
     ),
   },
@@ -276,10 +272,10 @@ const SECTIONS = [
       <>
         <p>Questions, requests, or concerns about this Privacy Policy:</p>
         <div className="mt-3 space-y-1">
-          <p><strong>333 Lives Enterprises. LLC</strong></p>
+          <p><strong>333 Lives Enterprises LLC</strong></p>
           <p>North Carolina, USA</p>
           <p>Email: <a href="mailto:support@333lives.app" className="text-amber-400 hover:underline">support@333lives.app</a></p>
-          <p>Website: <a href="https://www.333lives.app" className="text-amber-400 hover:underline" target="_blank" rel="noopener noreferrer">www.333lives.app</a></p>
+          
         </div>
       </>
     ),
@@ -288,43 +284,15 @@ const SECTIONS = [
 
 export default function PrivacyPolicy() {
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-[#F5F0E8]" style={{ fontFamily: "system-ui, sans-serif", lineHeight: 1.8 }}>
-      <div className="max-w-3xl mx-auto px-6 py-16 pb-24">
-
-        {/* Brand */}
-        <div className="border-b border-amber-400/20 pb-6 mb-14">
-          <Link to="/">
-            <span className="text-xl font-bold tracking-[0.15em] text-amber-400 cursor-pointer hover:text-amber-300 transition-colors">
-              333 LIVES
-            </span>
-          </Link>
-        </div>
-
-        <h1 className="text-4xl font-bold text-amber-400 mb-2">Privacy Policy</h1>
-        <p className="text-gray-500 text-sm mb-2">Effective date: August 25, 2026</p>
-        <p className="text-amber-300/60 text-xs italic mb-12">
-          333 Lives Enterprises. LLC · North Carolina, USA
-        </p>
-
-        {/* Sections */}
-        <div className="space-y-0">
-          {SECTIONS.map(({ id, title, body }) => (
-            <div key={id} id={id}>
-              <h2 className="text-lg font-semibold text-amber-400 mt-10 mb-3">{title}</h2>
-              <div className="text-gray-300 text-sm leading-relaxed">{body}</div>
-            </div>
-          ))}
-        </div>
-
-        {/* Footer */}
-        <div className="mt-16 pt-6 border-t border-amber-400/15 flex flex-wrap gap-4 items-center justify-between text-xs text-gray-600">
-          <span>&copy; 2026 333 Lives Enterprises. LLC. All rights reserved.</span>
-          <div className="flex gap-4">
-            <Link to="/terms" className="text-amber-400/70 hover:text-amber-400 transition-colors">Terms of Service</Link>
-            <Link to="/support" className="text-amber-400/70 hover:text-amber-400 transition-colors">Support</Link>
-          </div>
-        </div>
+    <LegalShell title="Privacy Policy" eyebrow="Legal">
+      <div className="space-y-0">
+        {SECTIONS.map(({ id, title, body }) => (
+          <section key={id} id={id} aria-labelledby={`${id}-h`}>
+            <h2 id={`${id}-h`} className="text-base md:text-lg text-[hsl(var(--gold))] mt-12 mb-3">{title}</h2>
+            <div className="legal-body text-[hsl(var(--parchment)/0.78)] text-[15px] leading-relaxed">{body}</div>
+          </section>
+        ))}
       </div>
-    </div>
+    </LegalShell>
   );
 }

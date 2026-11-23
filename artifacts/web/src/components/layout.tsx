@@ -129,6 +129,25 @@ function FeedbackNudgeBanner() {
   );
 }
 
+const LEGAL_LINKS = [
+  { href: "/help", label: "Help" },
+  { href: "/support", label: "Support" },
+  { href: "/privacy-policy", label: "Privacy" },
+  { href: "/terms", label: "Terms" },
+];
+
+function LegalLinks({ className }: { className?: string }) {
+  return (
+    <nav aria-label="Help and legal" className={cn("flex flex-wrap gap-x-3 gap-y-1 text-xs", className)}>
+      {LEGAL_LINKS.map((l) => (
+        <Link key={l.href} href={l.href} data-testid={`link-legal-${l.label.toLowerCase()}`} className="text-muted-foreground hover:text-primary transition-colors">
+          {l.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
 export function Layout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -171,6 +190,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
         <div className="border-t border-border pt-4">
           <SidebarUserCard />
+          <LegalLinks className="mt-3 px-3" />
         </div>
       </aside>
 
@@ -194,6 +214,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 <X className="w-5 h-5" />
               </button>
             </div>
+            <LegalLinks className="mb-4" />
             <div className="grid grid-cols-3 gap-3">
               {NAV_ITEMS.filter((i) => !isPrimary(i.href)).map((item) => {
                 const isActive = location === item.href || (item.href !== "/" && location.startsWith(item.href));

@@ -35,6 +35,7 @@ import { fonts } from "@/constants/fonts";
 import { WEB_URLS } from "@/constants/links";
 import { THEMES, useTheme } from "@/contexts/ThemeContext";
 import { appVersionLabel } from "@/utils/appVersion";
+import { ReminderSettings } from "@/components/ReminderSettings";
 import { useColors } from "@/hooks/useColors";
 import { AI_CONSENT_COPY } from "@/components/AiConsentCard";
 import { clearAllLocalAppData } from "@/utils/accountCleanup";
@@ -472,6 +473,7 @@ export default function ProfileScreen() {
         />
       </Section>
 
+      <Section title="REMINDERS"><ReminderSettings /></Section>
       <Section title="APP">
         <MenuItem icon="moon" label="Appearance" sub="Choose your theme"
           rightLabel={THEMES.find(t => t.id === theme)?.label ?? "Charcoal"}

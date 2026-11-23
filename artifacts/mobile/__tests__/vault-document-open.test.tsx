@@ -1,4 +1,5 @@
 import React from "react";
+jest.mock("@/components/VaultLock", () => ({ VaultLock: ({ children }: any) => children }));
 import { Alert } from "react-native";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

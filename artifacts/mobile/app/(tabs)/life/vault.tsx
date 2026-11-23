@@ -31,6 +31,7 @@ import * as DocumentPicker from "expo-document-picker";
 import * as Sharing from "expo-sharing";
 import { uploadAsync, downloadAsync, deleteAsync, cacheDirectory, FileSystemUploadType } from "expo-file-system/legacy";
 import { useAuth } from "@clerk/expo";
+import { VaultLock } from "@/components/VaultLock";
 import React, { useState, useEffect } from "react";
 import {
   ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform,
@@ -392,6 +393,9 @@ function FamilyItemCard({ item, colors, onOpen }: { item: VaultFamilyItem; color
 
 // ── Main Screen ──────────────────────────────────────────────────────────────
 export default function VaultScreen() {
+  return <VaultLock><VaultContent /></VaultLock>;
+}
+function VaultContent() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();

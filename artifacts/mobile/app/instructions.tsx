@@ -52,7 +52,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
   },
   {
     title: "Start with today",
-    intro: "The 333 practice is a small daily reset: choose what matters, notice what is good, and return tomorrow.",
+    intro: "333 means three intentions, every day. Start with one, and add the others when you’re ready.",
     items: [
       {
         icon: "sun",
@@ -111,7 +111,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       {
         icon: "message-circle",
         title: "Life Coach, Affirmations & AI Chat",
-        description: "Ask for a reflective prompt, generate an affirmation, or have a guided conversation. AI is a tool for reflection—not medical, mental-health, legal, or emergency advice.",
+        description: "With your consent, Coach uses Claude by Anthropic. It sees your name, streak, habits and goals, plus messages and recent conversation history you submit to AI Chat—never your Vault, letters or recordings. Turn AI off in Profile. AI is not medical, legal, financial or emergency advice.",
         accent: "accent",
       },
     ],
@@ -178,7 +178,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
   },
   {
     title: "Share, remember & leave a legacy",
-    intro: "Sharing is intentional in 333 Lives. Your private reflections stay private unless you choose a sharing feature or a family-visible Vault item.",
+    intro: "Nothing is shared unless you choose. Circle invites are shared links, not invitation emails. Joining a Circle does not share your Vault.",
     items: [
       {
         icon: "zap",
@@ -219,7 +219,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       {
         icon: "shield",
         title: "Secure Vault",
-        description: "Store important documents, estate details, trusted contacts, and essential information in categories that make them easier to find. Vault items are private unless you specifically choose Family visibility; only accepted family links can access family-visible items.",
+        description: "Vault text and files are encrypted on our servers, not end-to-end. Sharing is off by default: choose Family visibility on an item and explicitly opt in to sharing with each person. Circle membership alone grants no Vault access. On iOS, unlock the Vault with device authentication.",
         accent: "primary",
       },
       {
@@ -231,7 +231,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       {
         icon: "message-square",
         title: "Feedback & help",
-        description: "Use Profile → Feedback to report an issue or share an idea, and Profile → Help for this guide and support links. These spaces exist so you can get unstuck and tell the team what would make 333 Lives better.",
+        description: "Use Profile → Feedback to report an issue and Profile → Help for support. Delete your account in the iOS app at Profile → Delete account, or email support@333lives.app. 333 Lives Enterprises LLC provides the app. We do not sell your personal data.",
         accent: "primary",
       },
       {

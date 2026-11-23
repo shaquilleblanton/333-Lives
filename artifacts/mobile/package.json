@@ -76,6 +76,7 @@
     "@expo/config-plugins": "~54.0.4",
     "@react-native-community/datetimepicker": "8.4.4",
     "@sentry/react-native": "^7.2.0",
+    "expo-apple-authentication": "~8.0.8",
     "expo-application": "~7.0.8",
     "expo-audio": "~1.1.1",
     "expo-auth-session": "~7.0.11",
@@ -83,8 +84,11 @@
     "expo-crypto": "~15.0.9",
     "expo-document-picker": "^14.0.8",
     "expo-file-system": "~19.0.24",
+    "expo-local-authentication": "~17.0.9",
+    "expo-notifications": "~0.32.17",
     "expo-secure-store": "~15.0.8",
     "expo-sharing": "^14.0.8",
+    "expo-updates": "~29.0.20",
     "react-native-reanimated": "~4.1.7",
     "react-native-worklets": "0.5.1"
   }

@@ -115,7 +115,7 @@ export default function HelpScreen() {
           <View style={styles.orientationCopy}>
             <Text style={[styles.orientationLabel, { color: colors.foreground }]}>How 333 Lives Works</Text>
             <Text style={[styles.orientationDescription, { color: colors.mutedForeground }]}>
-              A detailed guide to every major feature, from Today and Growth to Vault, Legacy, Community, and Family.
+              333 means three intentions, every day. Explore Today, memories, your story, and the people you choose to connect with.
             </Text>
           </View>
           <Feather name="chevron-right" size={18} color={colors.primary} />
@@ -123,7 +123,14 @@ export default function HelpScreen() {
 
         <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>ONLINE RESOURCES</Text>
         <View style={styles.resources}>
-          <ResourceLink
+        <View style={{ gap: 10 }}>
+          <Text style={{ color: colors.foreground }}>Private by default</Text>
+          <Text style={{ color: colors.mutedForeground }}>Your Vault is encrypted on our servers, not end-to-end. Sharing is opt-in per person; Circle membership alone never grants Vault access. Invites are shared links.</Text>
+          <Text style={{ color: colors.mutedForeground }}>AI is optional and requires consent in Profile. Claude by Anthropic sees your name, streak, habits, goals, and the messages and recent history you submit to AI Chat—never your Vault, letters or recordings.</Text>
+          <Text style={{ color: colors.mutedForeground }}>Letters and future messages open for you on a chosen date. They are not automatically delivered to recipients.</Text>
+          <Text style={{ color: colors.mutedForeground }}>Delete your account in the iOS app: Profile → Delete account, or email support@333lives.app. We do not sell your personal data.</Text>
+        </View>
+        <ResourceLink
             icon="book-open"
             label="Browse full Help Center"
             description="Search all guides and answers on the web"

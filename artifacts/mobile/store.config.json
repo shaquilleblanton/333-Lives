@@ -5,7 +5,7 @@
       "en-US": {
         "title": "333 Lives",
         "subtitle": "Live intentionally. Every day.",
-        "description": "333 Lives is a personal life companion for living with intention, capturing memories, and staying close to the people who matter most.\n\nTHREE INTENTIONS A DAY\nSet up to three daily intentions and check them off as you go. Look back at your history and keep track of the days you showed up.\n\nHABITS & REFLECTION\nCheck in on your habits and how each day felt. Keep a gratitude journal, record your mood, and write personal reflections.\n\nMOMENTS & MEMORIES\nAdd milestones to your Life Timeline with notes and optional photos or voice recordings. Organize media into collections and record voice memos.\n\nYOUR PRIVATE CIRCLE\nShare text, photos, or voice posts with your Circle in Pulse and react to the moments they share. Build a Family Tree with people, relationships, and photos.\n\nWORDS FOR LATER\nWrite and seal Legacy Letters. Create Future Messages that unlock on a date you choose.\n\nLIFE IN ONE PLACE\nManage tasks, plan workouts and mark sessions complete, and keep selected documents and media in your Vault.\n\nLive with intention today, and give your story a place to grow.",
+        "description": "Three intentions. Every single day.\n\n333 means three intentions, every day. Start with one, add the others when you’re ready, and check them off as you go.\n\nMAKE ROOM FOR YOUR DAY\nBuild habits with daily check-ins, notice what you’re grateful for, and reflect in your journal.\n\nKEEP YOUR MEMORIES CLOSE\nRecord voice memos, organize memories in albums, and capture your life in Tell Your Story. Look back with Year in Review.\n\nCONNECT BY CHOICE\nCreate Circles with shared invite links. Share chosen moments in What’s Good and plan shared events. Your private records are not shared just because you join a Circle.\n\nYOUR LEGACY, ON YOUR TERMS\nKeep important text and files in the Vault, encrypted on our servers. Family Vault sharing is a separate, explicit opt-in for each person. Write letters and future messages that open for you on a date you choose; automatic delivery to recipients is not offered.\n\nOPTIONAL AI REFLECTION\nWith your consent, the AI coach uses Claude by Anthropic to offer reflections using your name, streak, habits and goals. AI Chat also uses messages and recent history you submit to it. AI never receives your Vault, letters or recordings. Turn AI off in Profile.\n\nPrivate by default. Nothing shared unless you choose. No sale of your personal data.\n\nFor ages 13 and older (16 and older in the EEA).",
         "keywords": [
           "journal",
           "habits",
@@ -26,6 +26,7 @@
         "marketingUrl": "https://333lives.app"
       }
     },
-    "categories": ["HEALTH_AND_FITNESS", "LIFESTYLE"]
+    "categories": ["LIFESTYLE", "PRODUCTIVITY"],
+    "copyright": "© 2027 333 Lives Enterprises LLC"
   }
 }

@@ -5,7 +5,7 @@
     "owner": "snipersb",
     "version": "1.0.0",
     "orientation": "portrait",
-    "description": "333 Lives is your personal legacy and life management app — built for the people who want to live intentionally, remember everything, and leave something meaningful behind.\n\nSet daily intentions, build unbreakable habits, and track your streaks. Capture life events, record voice memos, and build a rich memory library organized by the people and moments that matter most. Write your story — chapter by chapter — so the ones you love can read it one day.\n\nStay connected to family and friends through the Pulse feed, celebrate milestones together, and never forget a birthday or anniversary. Manage your digital legacy with the Estate Vault: store your final letter, will, insurance details, medical directives, and trusted contacts — all in one secure place.\n\nThis is not just another productivity app. 333 Lives is the space where your everyday actions become your life's story.",
+    "description": "Three intentions, every day. Build habits, practice gratitude, keep voice memos and memories, and write in Tell Your Story. Connect by shared links in Circles, What's Good and shared events. Vault sharing is a separate opt-in per person. Letters and future messages open for you on a chosen date, without automatic recipient delivery. Look back with Year in Review. Optional AI coaching requires consent.",
     "icon": "./assets/images/icon.png",
     "scheme": "lives333",
     "userInterfaceStyle": "dark",
@@ -18,11 +18,32 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.lives333.app",
-      "buildNumber": "40",
+      "buildNumber": "41",
+      "usesAppleSignIn": true,
+      "privacyManifests": {
+        "NSPrivacyTracking": false,
+        "NSPrivacyTrackingDomains": [],
+        "NSPrivacyAccessedAPITypes": [
+          { "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults", "NSPrivacyAccessedAPITypeReasons": ["CA92.1"] },
+          { "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPITypeReasons": ["C617.1"] },
+          { "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategorySystemBootTime", "NSPrivacyAccessedAPITypeReasons": ["35F9.1"] },
+          { "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryDiskSpace", "NSPrivacyAccessedAPITypeReasons": ["E174.1"] }
+        ],
+        "NSPrivacyCollectedDataTypes": [
+          { "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeName", "NSPrivacyCollectedDataTypeLinked": true, "NSPrivacyCollectedDataTypeTracking": false, "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAppFunctionality"] },
+          { "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeEmailAddress", "NSPrivacyCollectedDataTypeLinked": true, "NSPrivacyCollectedDataTypeTracking": false, "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAppFunctionality"] },
+          { "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypePhotosorVideos", "NSPrivacyCollectedDataTypeLinked": true, "NSPrivacyCollectedDataTypeTracking": false, "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAppFunctionality"] },
+          { "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeAudioData", "NSPrivacyCollectedDataTypeLinked": true, "NSPrivacyCollectedDataTypeTracking": false, "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAppFunctionality"] },
+          { "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeOtherUserContent", "NSPrivacyCollectedDataTypeLinked": true, "NSPrivacyCollectedDataTypeTracking": false, "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAppFunctionality"] },
+          { "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeUserID", "NSPrivacyCollectedDataTypeLinked": true, "NSPrivacyCollectedDataTypeTracking": false, "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAppFunctionality"] },
+          { "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeCrashData", "NSPrivacyCollectedDataTypeLinked": false, "NSPrivacyCollectedDataTypeTracking": false, "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAnalytics"] }
+        ]
+      },
       "infoPlist": {
-        "NSMicrophoneUsageDescription": "333 Lives uses your microphone to record voice memos and personal reflections.",
-        "NSPhotoLibraryUsageDescription": "333 Lives uses your photo library to add photos to memories and profiles.",
-        "NSCameraUsageDescription": "333 Lives uses your camera to capture photos for memories and profiles.",
+        "NSFaceIDUsageDescription": "Use Face ID to unlock your Vault.",
+        "NSMicrophoneUsageDescription": "Record voice memories, family tree moments, and posts you choose to share with your Circle.",
+        "NSPhotoLibraryUsageDescription": "Add photos to memories, your family tree, and posts you choose to share with your Circle.",
+        "NSCameraUsageDescription": "Capture photos for memories, your family tree, and posts you choose to share with your Circle.",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
@@ -58,8 +79,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "333 Lives uses your photo library to add photos to memories and profiles.",
-          "cameraPermission": "333 Lives uses your camera to capture photos for memories and profiles."
+          "photosPermission": "Add photos to memories, your family tree, and posts you choose to share with your Circle.",
+          "cameraPermission": "Capture photos for memories, your family tree, and posts you choose to share with your Circle."
         }
       ],
       [
@@ -83,8 +104,13 @@
         }
       ],
       "./plugins/withIosSpmFix",
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "expo-apple-authentication",
+      "expo-notifications",
+      ["expo-local-authentication", { "faceIDPermission": "Use Face ID to unlock your Vault." }]
     ],
+    "runtimeVersion": { "policy": "appVersion" },
+    "updates": { "url": "https://u.expo.dev/483bf0fc-20ee-41cf-9b73-7f98c7c13cd4" },
     "experiments": {
       "typedRoutes": true
     },

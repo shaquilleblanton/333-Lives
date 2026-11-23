@@ -1,4 +1,5 @@
 import React from "react";
+jest.mock("@/components/AppleSignIn", () => ({ AppleSignIn: () => null }));
 import { act, render, renderHook, fireEvent, waitFor } from "@testing-library/react-native";
 import { useSignInSteps } from "../hooks/useSignInSteps";
 import { clearPendingSignup, getPendingSignup } from "../utils/pendingSignup";

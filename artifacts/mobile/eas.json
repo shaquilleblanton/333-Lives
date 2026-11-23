@@ -16,6 +16,7 @@
       "android": { "buildType": "apk", "image": "latest" }
     },
     "production": {
+      "channel": "production",
       "pnpm": "10.26.1",
       "node": "20.19.4",
       "autoIncrement": true,

@@ -16,6 +16,7 @@ import { SignedImg } from "@/components/signed-media";
 import { AiSettingsCard } from "@/components/ai-consent";
 import { BlockedPeopleCard } from "@/components/moderation";
 import { APP_VERSION } from "@/app-version";
+import { DeleteAccountCard } from "@/components/delete-account";
 
 
 export default function Profile() {
@@ -234,6 +235,7 @@ export default function Profile() {
             </div>
           </button>
           <BlockedPeopleCard />
+          <DeleteAccountCard />
           <p className="text-xs text-muted-foreground font-subheading text-center" data-testid="text-app-version">333 Lives web · version {APP_VERSION}</p>
         </div>
       </div>
