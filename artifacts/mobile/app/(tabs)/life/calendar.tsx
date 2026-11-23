@@ -113,8 +113,12 @@ function CalendarGrid({ year, month, events, onDaySelect, selectedDay }: {
             <Pressable
               key={i}
               onPress={() => onDaySelect(d)}
+              accessibilityRole="button"
+              accessibilityLabel={new Date(year, month, d).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}
+              accessibilityState={{ selected: isSelected }}
               style={[
                 grid.cell,
+                { minHeight: 44 },
                 isSelected && { backgroundColor: colors.primary + "20", borderRadius: 10 },
               ]}
             >
@@ -352,13 +356,13 @@ export default function CalendarScreen() {
 
         <View style={[styles.calCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <View style={styles.monthNav}>
-            <Pressable onPress={prevMonth} hitSlop={8}>
+            <Pressable onPress={prevMonth} accessibilityRole="button" accessibilityLabel="Previous month" style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}>
               <Feather name="chevron-left" size={20} color={colors.foreground} />
             </Pressable>
             <Text style={[styles.monthTitle, { color: colors.foreground }]}>
               {MONTHS[viewMonth]} {viewYear}
             </Text>
-            <Pressable onPress={nextMonth} hitSlop={8}>
+            <Pressable onPress={nextMonth} accessibilityRole="button" accessibilityLabel="Next month" style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}>
               <Feather name="chevron-right" size={20} color={colors.foreground} />
             </Pressable>
           </View>
@@ -414,10 +418,10 @@ export default function CalendarScreen() {
                         <Feather name={WtIcon} size={9} color={wtColor} />
                         <Text style={[styles.typeText, { color: wtColor }]}>{WINDOW_TYPE_LABELS[wt]}</Text>
                       </View>
-                      <Pressable testID={`button-edit-event-${e.id}`} onPress={() => openEdit(e)} hitSlop={12} accessibilityLabel={`Edit ${e.title}`}>
+                      <Pressable testID={`button-edit-event-${e.id}`} onPress={() => openEdit(e)} accessibilityRole="button" style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }} accessibilityLabel={`Edit ${e.title}`}>
                         <Feather name="edit-2" size={14} color={colors.mutedForeground} />
                       </Pressable>
-                      <Pressable onPress={() => confirmDelete(e.id, e.title)} hitSlop={12} accessibilityLabel={`Delete ${e.title}`}>
+                      <Pressable onPress={() => confirmDelete(e.id, e.title)} accessibilityRole="button" style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }} accessibilityLabel={`Delete ${e.title}`}>
                         <Feather name="trash-2" size={14} color={colors.destructive} />
                       </Pressable>
                     </View>

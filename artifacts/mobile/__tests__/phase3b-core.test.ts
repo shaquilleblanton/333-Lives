@@ -58,6 +58,7 @@ describe("app version label", () => {
   const cfg = { version: "1.4.0", ios: { buildNumber: "40" }, android: { versionCode: 12 } };
   it("prefers native build version", () => {
     expect(formatAppVersion(cfg, "41", "ios")).toBe("1.4.0 (41)");
+    expect(formatAppVersion(cfg, "41", "ios", "1.3.0")).toBe("1.3.0 (41)");
   });
   it("falls back to platform config build", () => {
     expect(formatAppVersion(cfg, null, "ios")).toBe("1.4.0 (40)");

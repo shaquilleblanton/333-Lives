@@ -22,6 +22,7 @@ import {
   Platform,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -110,8 +111,9 @@ function MessageCard({ msg, onDelete }: { msg: Message; onDelete: () => void }) 
       const result = await unlockMsg.mutateAsync({ id: msg.id, data: { passcode } });
       setRevealed(result);
       setPasscode("");
-    } catch {
-      Alert.alert("Wrong passcode", "That passcode doesn't match. Please try again.");
+    } catch (error) {
+      if ((error as { status?: number })?.status === 401 && passcode.trim()) Alert.alert("Wrong passcode", "That passcode doesn't match. Please try again.");
+      else Alert.alert("Couldn't unlock", "Check your connection and try again.");
     }
   }
 
@@ -154,6 +156,7 @@ function MessageCard({ msg, onDelete }: { msg: Message; onDelete: () => void }) 
               value={passcode}
               onChangeText={setPasscode}
               placeholder="Enter passcode"
+              accessibilityLabel="Message passcode"
               placeholderTextColor={colors.mutedForeground + "99"}
               secureTextEntry
               style={[styles.input, { flex: 1, backgroundColor: colors.background, borderColor: colors.border, color: colors.foreground }]}
@@ -179,10 +182,11 @@ function MessageCard({ msg, onDelete }: { msg: Message; onDelete: () => void }) 
 function ComposeModal({ visible, onClose, onSave, isSaving }: {
   visible: boolean;
   onClose: () => void;
-  onSave: (data: any) => void;
+  onSave: (data: any) => Promise<boolean>;
   isSaving: boolean;
 }) {
   const colors = useColors();
+  const insets = useSafeAreaInsets();
   const [title, setTitle] = useState("");
   const [recipient, setRecipient] = useState("");
   const [unlockDate, setUnlockDate] = useState("");
@@ -191,11 +195,11 @@ function ComposeModal({ visible, onClose, onSave, isSaving }: {
 
   function reset() { setTitle(""); setRecipient(""); setUnlockDate(""); setContent(""); setPasscode(""); }
 
-  function submit() {
+  async function submit() {
     if (!title.trim() || !unlockDate.trim() || !content.trim()) return;
     const literal = parseLocalDay(unlockDate) ? unlockDate : null;
     if (!literal) { Alert.alert("Choose a date", "Pick the day this message should open."); return; }
-    onSave({
+    const saved = await onSave({
       title: title.trim(),
       recipientName: recipient.trim() || undefined,
       type: "text",
@@ -204,20 +208,20 @@ function ComposeModal({ visible, onClose, onSave, isSaving }: {
       unlockDate: literal,
       passcode: passcode.trim() || undefined,
     });
-    reset();
+    if (saved) reset();
   }
 
   return (
-    <Modal visible={visible} animationType="slide">
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
-          <Pressable onPress={() => { reset(); onClose(); }} hitSlop={8}>
+        <View style={[styles.modalHeader, { paddingTop: insets.top + 16, borderBottomColor: colors.border }]}>
+          <Pressable onPress={() => { reset(); onClose(); }} accessibilityRole="button" accessibilityLabel="Close message editor" style={styles.iconBtn}>
             <Feather name="x" size={22} color={colors.foreground} />
           </Pressable>
           <Text style={[styles.modalTitle, { color: colors.foreground }]}>Seal a Message</Text>
           <View style={{ width: 22 }} />
         </View>
-        <View style={{ flex: 1, padding: 20, gap: 14 }}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 20, gap: 14 }}>
           <TextInput value={title} onChangeText={setTitle} placeholder="Title / Subject" placeholderTextColor={colors.mutedForeground + "99"} autoFocus
             style={[styles.input, { backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground }]} />
           <TextInput value={recipient} onChangeText={setRecipient} placeholder="Recipient name (optional)" placeholderTextColor={colors.mutedForeground + "99"}
@@ -230,13 +234,13 @@ function ComposeModal({ visible, onClose, onSave, isSaving }: {
             placeholder="Write your message…"
             placeholderTextColor={colors.mutedForeground + "99"} multiline numberOfLines={8} textAlignVertical="top"
             style={[styles.input, styles.textArea, { backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground }]} />
-          <TextInput value={passcode} onChangeText={setPasscode} placeholder="Secret passcode (optional)" placeholderTextColor={colors.mutedForeground + "99"} secureTextEntry
+          <TextInput value={passcode} onChangeText={setPasscode} accessibilityLabel="Secret passcode (optional)" placeholder="Secret passcode (optional)" placeholderTextColor={colors.mutedForeground + "99"} secureTextEntry
             style={[styles.input, { backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground }]} />
           <Pressable onPress={submit} disabled={!title.trim() || !unlockDate.trim() || !content.trim() || isSaving} testID="button-seal-message"
             style={[styles.saveBtn, { backgroundColor: colors.primary, opacity: !title.trim() || !unlockDate.trim() || !content.trim() || isSaving ? 0.5 : 1 }]}>
             {isSaving ? <ActivityIndicator color={colors.primaryForeground} size="small" /> : <Text style={[styles.saveBtnText, { color: colors.primaryForeground }]}>Seal & Lock</Text>}
           </Pressable>
-        </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -258,7 +262,8 @@ export default function FutureScreen() {
       await createMessage.mutateAsync({ data });
       invalidate();
       setComposeOpen(false);
-    } catch { Alert.alert("Couldn't seal message", "Please try again."); }
+      return true;
+    } catch { Alert.alert("Couldn't seal message", "Please try again."); return false; }
   }
 
   function confirmDelete(m: Message) {
@@ -298,7 +303,7 @@ export default function FutureScreen() {
               <Text style={[styles.pageTitle, { color: colors.foreground }]}>Future Messages</Text>
               <Text style={[styles.pageSub, { color: colors.mutedForeground }]}>Words suspended in time.</Text>
             </View>
-            <Pressable onPress={() => setComposeOpen(true)} style={[styles.addBtn, { backgroundColor: colors.primary }]}>
+            <Pressable onPress={() => setComposeOpen(true)} accessibilityRole="button" accessibilityLabel="Add future message" style={[styles.addBtn, { backgroundColor: colors.primary }]}>
               <Feather name="plus" size={20} color={colors.primaryForeground} />
             </Pressable>
           </View>
@@ -327,7 +332,7 @@ const styles = StyleSheet.create({
   iconBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center", marginTop: -10, marginRight: -10 },
   pageTitle: { fontFamily: fonts.serifBold, fontSize: 28 },
   pageSub: { fontFamily: fonts.sub, fontSize: 13, marginTop: 2 },
-  addBtn: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  addBtn: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   msgCard: { borderRadius: 16, borderWidth: 1, padding: 16 },
   msgHeader: { flexDirection: "row", alignItems: "flex-start", gap: 12, marginBottom: 10 },
   msgTitle: { fontFamily: fonts.serif, fontSize: 16 },
@@ -344,7 +349,7 @@ const styles = StyleSheet.create({
   empty: { alignItems: "center", paddingTop: 80, gap: 12 },
   emptyTitle: { fontFamily: fonts.serif, fontSize: 20 },
   emptySub: { fontFamily: fonts.sub, fontSize: 14, textAlign: "center" },
-  modalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingVertical: 16, borderBottomWidth: 1, paddingTop: 60 },
+  modalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingVertical: 16, borderBottomWidth: 1 },
   modalTitle: { fontFamily: fonts.serif, fontSize: 20 },
   fieldLabel: { fontFamily: fonts.subSemibold, fontSize: 11, letterSpacing: 1.2, textTransform: "uppercase", marginBottom: 8 },
   typePills: { flexDirection: "row", gap: 8 },

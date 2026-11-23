@@ -31,6 +31,9 @@ type Props = {
 };
 
 const pad = (n: number) => String(n).padStart(2, "0");
+export function clampPickerDate(date: Date, minimum?: Date, maximum?: Date): Date {
+  return new Date(Math.max(minimum?.getTime() ?? -Infinity, Math.min(maximum?.getTime() ?? Infinity, date.getTime())));
+}
 
 export function valueToDate(mode: DateTimeMode, value: string | null | undefined): Date | null {
   if (!value) return null;
@@ -69,7 +72,8 @@ export function DateTimeField({
   const current = valueToDate(mode, value) ?? new Date();
   const a11yLabel = `${label ?? "Date"}: ${display ?? "not set"}`;
 
-  const start = () => { setDraft(current); setStage(mode === "time" ? "time" : "date"); setOpen(true); };
+  const clamp = (date: Date) => clampPickerDate(date, minimumDate, maximumDate);
+  const start = () => { setDraft(clamp(current)); setStage(mode === "time" ? "time" : "date"); setOpen(true); };
   const close = () => { setOpen(false); setDraft(null); };
 
   const onAndroid = (event: DateTimePickerEvent, picked?: Date) => {
@@ -85,12 +89,12 @@ export function DateTimeField({
       result = new Date(draft); result.setHours(picked.getHours(), picked.getMinutes(), 0, 0);
     }
     close();
-    onChange(dateToValue(mode, result));
+    onChange(dateToValue(mode, clamp(result)));
   };
 
   const onIOS = (event: DateTimePickerEvent, picked?: Date) => {
     if (event.type === "dismissed") { close(); return; }
-    if (picked) setDraft(picked);
+    if (picked) setDraft(clamp(picked));
   };
 
   if (Platform.OS === "web") {
@@ -111,7 +115,8 @@ export function DateTimeField({
             onChange: (e: { target: { value: string } }) => {
               const t = e.target.value;
               if (!t) { if (clearable) onChange(null); return; }
-              if (valueToDate(mode, t)) onChange(t);
+              const parsed = valueToDate(mode, t);
+              if (parsed) onChange(dateToValue(mode, clamp(parsed)));
             },
             style: {
               flex: 1, minHeight: 44, boxSizing: "border-box", borderWidth: 1, borderStyle: "solid", borderRadius: 12,
@@ -186,7 +191,7 @@ export function DateTimeField({
             </Pressable>
             <Pressable
               testID={`${testID}-done`}
-              onPress={() => { const d = draft ?? current; close(); onChange(dateToValue(mode, d)); }}
+              onPress={() => { const d = clamp(draft ?? current); close(); onChange(dateToValue(mode, d)); }}
               accessibilityRole="button"
               accessibilityLabel="Done"
               style={styles.iosBtn}

@@ -194,7 +194,6 @@ describe("Habits tab – crash guards", () => {
     await act(async () => { fireEvent.press(getByText("Exercise")); });
     expect(mockApi.__getCheckInHabit()).toHaveBeenCalledWith(
       expect.objectContaining({ id: 42, data: { status: "great" } }),
-      expect.anything(),
     );
   });
 
@@ -229,7 +228,6 @@ describe("Habits tab – crash guards", () => {
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy).toHaveBeenCalledWith(
       expect.objectContaining({ id: 42, data: { status: "struggling" } }),
-      expect.anything(),
     );
   });
 

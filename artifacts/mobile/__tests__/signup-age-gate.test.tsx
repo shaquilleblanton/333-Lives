@@ -4,6 +4,7 @@ import { fireEvent, render, waitFor } from "@testing-library/react-native";
 
 const mockPassword = jest.fn();
 const mockSendEmailCode = jest.fn();
+const mockResetSignUp = jest.fn();
 const mockStartSSOFlow = jest.fn();
 const mockRouterPush = jest.fn();
 const mockSignUpContext: any = {};
@@ -77,6 +78,7 @@ describe("sign-up age affirmation", () => {
         unverifiedFields: [],
         missingFields: [],
         password: mockPassword,
+        reset: mockResetSignUp,
         verifications: { sendEmailCode: mockSendEmailCode },
       },
       errors: { fields: {}, global: [] },
@@ -97,6 +99,24 @@ describe("sign-up age affirmation", () => {
     expect(screen.getByTestId("signup-google").props.accessibilityState?.disabled).toBe(true);
     expect(mockPassword).not.toHaveBeenCalled();
     expect(mockStartSSOFlow).not.toHaveBeenCalled();
+  });
+  it("allows reversing an accidental under-age tap", async () => {
+    const screen = await render(<SignUpScreen />);
+    await fireEvent.press(screen.getByTestId("under-minimum-age"));
+    await fireEvent.press(screen.getByTestId("under-minimum-age"));
+    expect(screen.queryByTestId("underage-message")).toBeNull();
+  });
+  it("resends verification errors visibly and resets sign-up for another email", async () => {
+    mockResetSignUp.mockResolvedValue(undefined);
+    mockSendEmailCode.mockRejectedValueOnce(new Error("Email unavailable"));
+    mockSignUpContext.signUp.status = "missing_requirements";
+    mockSignUpContext.signUp.unverifiedFields = ["email_address"];
+    mockSignUpContext.signUp.missingFields = [];
+    const screen = await render(<SignUpScreen />);
+    await fireEvent.press(screen.getByLabelText("Resend verification code"));
+    await waitFor(() => expect(screen.getByText(/Email unavailable/)).toBeTruthy());
+    await fireEvent.press(screen.getByLabelText("Use a different email"));
+    await waitFor(() => expect(mockResetSignUp).toHaveBeenCalledTimes(1));
   });
 
   it("does not call either sign-up method while affirmation is unchecked", async () => {

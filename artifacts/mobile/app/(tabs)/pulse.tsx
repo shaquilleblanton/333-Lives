@@ -206,7 +206,7 @@ export default function PulseScreen() {
           <Text style={[styles.title, { color: colors.foreground }]}>What's Good</Text>
           <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>Your circle's private pulse</Text>
         </View>
-        <Pressable onPress={() => setComposerOpen(true)} style={[styles.composeBtn, { backgroundColor: colors.primary }]}>
+        <Pressable onPress={() => setComposerOpen(true)} accessibilityRole="button" accessibilityLabel="Compose What's Good post" style={[styles.composeBtn, { backgroundColor: colors.primary }]}>
           <Feather name="plus" size={18} color="#fff" />
         </Pressable>
       </View>
@@ -261,14 +261,15 @@ export default function PulseScreen() {
   );
 }
 
-function VoicePlayer({ postId, objectPath, accessUrl, colors }: { postId: number; objectPath: string; accessUrl?: string | null; colors: ReturnType<typeof useColors> }) {
+export function VoicePlayer({ postId, objectPath, accessUrl, colors }: { postId: number; objectPath: string; accessUrl?: string | null; colors: ReturnType<typeof useColors> }) {
   const player = useAudioPlayer();
   const status = useAudioPlayerStatus(player);
   const [loaded, setLoaded] = useState(false);
 
   const toggle = async () => {
+    try {
     if (!loaded) {
-      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
       const uri = await signedMedia.fresh(accessUrl, legacyPulseUrl(objectPath), { resource: "pulse-post", id: postId });
       if (!uri) { Alert.alert("Couldn't play", "Please try again in a moment."); return; }
       player.replace({ uri });
@@ -276,13 +277,17 @@ function VoicePlayer({ postId, objectPath, accessUrl, colors }: { postId: number
       setLoaded(true);
       return;
     }
-    if (status.playing) { player.pause(); } else { player.play(); }
+    if (status.playing) { player.pause(); } else {
+      if (status.didJustFinish || (status.duration > 0 && status.currentTime >= status.duration - 0.1)) await player.seekTo(0);
+      player.play();
+    }
+    } catch { Alert.alert("Couldn't play", "Please try again in a moment."); }
   };
 
   const pct = (status.duration ?? 0) > 0 ? (status.currentTime ?? 0) / (status.duration ?? 1) : 0;
 
   return (
-    <Pressable onPress={toggle} style={[styles.voicePlayer, { backgroundColor: colors.muted, borderColor: colors.border }]}>
+    <Pressable onPress={toggle} accessibilityRole="button" accessibilityLabel={status.playing ? "Pause recording" : "Play recording"} style={[styles.voicePlayer, { minHeight: 44, backgroundColor: colors.muted, borderColor: colors.border }]}>
       <Feather name={status.playing ? "pause-circle" : "play-circle"} size={22} color={colors.primary} />
       <View style={[styles.voiceTrack, { backgroundColor: colors.border }]}>
         <View style={[styles.voiceProgress, { backgroundColor: colors.primary, width: `${Math.round(pct * 100)}%` as any }]} />
@@ -339,6 +344,7 @@ function PostCard({ post, colors, onReact, onDelete, onMore }: {
               style={styles.actionBtn}
               hitSlop={8}
               accessibilityLabel="Report or block"
+              accessibilityRole="button"
               testID={`pulse-post-more-${post.id}`}
             >
               <Feather name="more-horizontal" size={16} color={colors.mutedForeground} />
@@ -378,8 +384,12 @@ function PostCard({ post, colors, onReact, onDelete, onMore }: {
             <Pressable
               key={type}
               onPress={() => onReact(type)}
+              accessibilityRole="button"
+              accessibilityLabel={`React ${type}`}
+              accessibilityState={{ selected: isActive }}
               style={[
                 styles.reactionBtn,
+                { minHeight: 44, minWidth: 44, justifyContent: "center" },
                 {
                   borderColor: isActive ? colors.primary + "50" : colors.border,
                   backgroundColor: isActive ? colors.primary + "15" : "transparent",
@@ -634,7 +644,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", paddingHorizontal: 20, paddingBottom: 14, borderBottomWidth: StyleSheet.hairlineWidth },
   title: { fontFamily: fonts.serifBold, fontSize: 28, lineHeight: 34 },
   subtitle: { fontFamily: fonts.sub, fontSize: 13, marginTop: 2 },
-  composeBtn: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  composeBtn: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   empty: { flex: 1, alignItems: "center", justifyContent: "center", padding: 32, gap: 12 },
   emptyTitle: { fontFamily: fonts.serifBold, fontSize: 20 },
@@ -651,7 +661,7 @@ const styles = StyleSheet.create({
   cardActions: { flexDirection: "row", alignItems: "center", gap: 6 },
   expiryBadge: { flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 10, borderWidth: 1 },
   expiryText: { fontFamily: fonts.sub, fontSize: 10 },
-  actionBtn: { padding: 4 },
+  actionBtn: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
   content: { fontFamily: fonts.sub, fontSize: 14, lineHeight: 20, paddingHorizontal: 14, paddingBottom: 8 },
   voiceIndicator: { flexDirection: "row", alignItems: "center", gap: 8, margin: 14, marginTop: 4, padding: 10, borderRadius: 10, borderWidth: 1 },
   voiceLabel: { fontFamily: fonts.sub, fontSize: 13 },

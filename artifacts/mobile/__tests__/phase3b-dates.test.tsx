@@ -1,7 +1,7 @@
 import { buildApproxDate, splitApproxDate } from "@/app/(tabs)/life/timeline";
 import { buildPersonPayload } from "@/app/(tabs)/life/people";
 import { buildGoalPayload } from "@/app/(tabs)/life/growth";
-import { dateToValue, valueToDate } from "@/components/DateTimeField";
+import { clampPickerDate, dateToValue, valueToDate } from "@/components/DateTimeField";
 
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock("expo-router", () => ({ router: { back: jest.fn(), push: jest.fn() }, useRouter: () => ({ back: jest.fn(), canGoBack: () => true, replace: jest.fn() }) }));
@@ -25,6 +25,12 @@ describe("phase3b date helpers", () => {
     expect(d.getDate()).toBe(10);
     expect(dateToValue("date", d)).toBe("2024-03-10");
     expect(dateToValue("datetime", valueToDate("datetime", "2024-03-10T23:30")!)).toBe("2024-03-10T23:30");
+  });
+  it("clamps the initial iOS picker date to tomorrow and the maximum", () => {
+    const min = new Date(2026, 10, 24);
+    const max = new Date(2026, 10, 30);
+    expect(dateToValue("date", clampPickerDate(new Date(2026, 10, 23), min, max))).toBe("2026-11-24");
+    expect(dateToValue("date", clampPickerDate(new Date(2026, 11, 1), min, max))).toBe("2026-11-30");
   });
   it("person payload clears removed dates only on edit", () => {
     const draft = { name: " Ana ", relationship: "friend" as const, bio: "", note: "n", birthday: null, anniversary: null, anniversaryLabel: "", inMemory: false, lostDate: null };

@@ -932,7 +932,7 @@ export default function VaultScreen() {
       {uploadingItemId !== null && (
         <View style={[styles.uploadOverlay, { backgroundColor: colors.card + "EE" }]}>
           <ActivityIndicator color={colors.primary} size="large" />
-          <Text style={[styles.emptySub, { color: colors.foreground, marginTop: 8 }]}>Encrypting & uploading…</Text>
+          <Text style={[styles.emptySub, { color: colors.foreground, marginTop: 8 }]}>Uploading…</Text>
         </View>
       )}
 

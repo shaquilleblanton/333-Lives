@@ -55,6 +55,7 @@ export default function SignUpScreen() {
   };
 
   const handleVerify = async () => {
+    setSsoError(null);
     try {
     const result = await signUp.verifications.verifyEmailCode({ code });
     if (result.error) return;
@@ -66,6 +67,8 @@ export default function SignUpScreen() {
         },
       });
       if (finalized.error) setSsoError(authErrorMessage(finalized.error));
+    } else {
+      setSsoError("Your email is verified, but account setup isn't complete. Use a different email to restart, or sign in to finish any required security steps.");
     }
     } catch (error) { setSsoError(authErrorMessage(error)); }
   };
@@ -175,9 +178,24 @@ export default function SignUpScreen() {
 
         <Pressable
           style={({ pressed }) => [styles.linkRow, pressed && styles.pressed]}
-          onPress={() => signUp.verifications.sendEmailCode()}
+          accessibilityRole="button"
+          accessibilityLabel="Resend verification code"
+          onPress={async () => {
+            setSsoError(null);
+            try {
+              const result = await signUp.verifications.sendEmailCode();
+              if (result?.error) setSsoError(authErrorMessage(result.error));
+            } catch (error) { setSsoError(authErrorMessage(error)); }
+          }}
         >
           <Text style={[styles.link, { color: colors.primary }]}>I need a new code</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Use a different email" style={styles.linkRow}
+          onPress={async () => {
+            try { await signUp.reset(); clearPendingSignup(); setCode(""); setPassword(""); setSsoError(null); }
+            catch (error) { setSsoError(authErrorMessage(error)); }
+          }}>
+          <Text style={[styles.link, { color: colors.primary }]}>Use a different email</Text>
         </Pressable>
       </KeyboardAwareScrollViewCompat>
     );
@@ -233,10 +251,10 @@ export default function SignUpScreen() {
           style={({ pressed }) => [styles.underageButton, pressed && styles.pressed]}
           onPress={() => {
             setAgeAffirmed(false);
-            setUnderMinimumAge(true);
+            setUnderMinimumAge(value => !value);
           }}
         >
-          <Text style={[styles.link, { color: colors.primary }]}>I am under the minimum age</Text>
+          <Text style={[styles.link, { color: colors.primary }]}>{underMinimumAge ? "Go back to age confirmation" : "I am under the minimum age"}</Text>
         </Pressable>
         <Text testID="terms-agreement" style={[styles.ageText, { color: colors.mutedForeground, marginTop: 8 }]}>
           By creating an account, you agree to our{" "}
@@ -395,7 +413,7 @@ const styles = StyleSheet.create({
   checkbox: { width: 22, height: 22, borderWidth: 1, borderRadius: 5, alignItems: "center", justifyContent: "center" },
   checkmark: { fontFamily: fonts.subSemibold, fontSize: 15, lineHeight: 19 },
   ageText: { flex: 1, fontFamily: fonts.body, fontSize: 14, lineHeight: 20 },
-  underageButton: { alignSelf: "flex-start", marginTop: 12 },
+  underageButton: { alignSelf: "flex-start", marginTop: 12, minHeight: 44, justifyContent: "center" },
   ssoButton: {
     borderWidth: 1,
     borderRadius: 10,

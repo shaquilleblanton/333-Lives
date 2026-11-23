@@ -22,13 +22,13 @@ export function useHabitActions() {
   const qc = useQueryClient();
   const checkIn = useCheckInHabit();
   const undo = useUndoHabitCheckin();
-  const checkInRef = useRef(checkIn.mutate);
-  checkInRef.current = checkIn.mutate;
+  const checkInRef = useRef(checkIn.mutateAsync);
+  checkInRef.current = checkIn.mutateAsync;
   const updateMood = useUpdateHabitCheckin();
-  const updateRef = useRef(updateMood.mutate);
-  updateRef.current = updateMood.mutate;
-  const undoRef = useRef(undo.mutate);
-  undoRef.current = undo.mutate;
+  const updateRef = useRef(updateMood.mutateAsync);
+  updateRef.current = updateMood.mutateAsync;
+  const undoRef = useRef(undo.mutateAsync);
+  undoRef.current = undo.mutateAsync;
   const busyRef = useRef(new Set<number>());
   const [busy, setBusy] = useState<number[]>([]);
 
@@ -50,17 +50,12 @@ export function useHabitActions() {
   const checkInHabit = useCallback(
     (id: number, status: HabitMood = "great") => {
       if (!begin(id)) return false;
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      checkInRef.current(
-        { id, data: { status } },
-        {
-          onSettled: () => {
-            end(id);
-            refresh();
-          },
-          onError: () => Alert.alert("Couldn't check in", "Please try again."),
-        },
-      );
+      void Promise.resolve(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)).catch(() => {});
+      void (async () => {
+        try { await checkInRef.current({ id, data: { status } }); }
+        catch { Alert.alert("Couldn't check in", "Please try again."); }
+        finally { end(id); refresh(); }
+      })();
       return true;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -70,17 +65,12 @@ export function useHabitActions() {
   const undoHabit = useCallback(
     (id: number) => {
       if (!begin(id)) return false;
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      undoRef.current(
-        { id },
-        {
-          onSettled: () => {
-            end(id);
-            refresh();
-          },
-          onError: () => Alert.alert("Couldn't undo", "Please try again."),
-        },
-      );
+      void Promise.resolve(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)).catch(() => {});
+      void (async () => {
+        try { await undoRef.current({ id }); }
+        catch { Alert.alert("Couldn't undo", "Please try again."); }
+        finally { end(id); refresh(); }
+      })();
       return true;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -95,24 +85,19 @@ export function useHabitActions() {
     (id: number, status: HabitMood, checkedToday: boolean) => {
       if (!checkedToday) return checkInHabit(id, status);
       if (!begin(id)) return false;
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      updateRef.current(
-        { id, data: { status } },
-        {
-          onSettled: () => {
-            end(id);
-            refresh();
-          },
-          onError: () => Alert.alert("Couldn't update mood", "Please try again."),
-        },
-      );
+      void Promise.resolve(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)).catch(() => {});
+      void (async () => {
+        try { await updateRef.current({ id, data: { status } }); }
+        catch { Alert.alert("Couldn't update mood", "Please try again."); }
+        finally { end(id); refresh(); }
+      })();
       return true;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [checkInHabit, refresh],
   );
 
-  const isBusy = useCallback((id: number) => busy.includes(id), [busy]);
+  const isBusy = useCallback((id: number) => busyRef.current.has(id), [busy]);
 
   return { checkInHabit, undoHabit, setHabitMood, isBusy };
 }

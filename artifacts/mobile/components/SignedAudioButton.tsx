@@ -29,9 +29,13 @@ export function SignedAudioButton({ accessUrl, legacyPath, mediaRef, label = "Vo
 
   async function toggle() {
     if (playing) { player.pause(); return; }
-    if (loaded && !status?.didJustFinish) { player.play(); return; }
     setLoading(true);
     try {
+      if (loaded) {
+        if (status?.didJustFinish || (status?.duration > 0 && status.currentTime >= status.duration - 0.1)) await player.seekTo(0);
+        player.play();
+        return;
+      }
       const url = await signedMedia.fresh(accessUrl, legacyStorageUrl(legacyPath), mediaRef);
       if (!url) {
         if (onUnavailable) { onUnavailable(); return; }

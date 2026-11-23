@@ -1,4 +1,5 @@
 import http from "node:http";
+import { Readable } from "node:stream";
 import { createHash } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -9,6 +10,7 @@ const storage = vi.hoisted(() => ({
   loadVaultFile: vi.fn(() => Promise.resolve({ data: Buffer.from("encrypted"), originalContentType: "text/plain" })),
   saveVaultFile: vi.fn(() => Promise.resolve("/private/vault/new")),
   deleteVaultFile: vi.fn(() => Promise.resolve()),
+  deleteVaultItemFiles: vi.fn(() => Promise.resolve()),
   removeVaultFile: vi.fn(() => Promise.resolve()),
   getObjectEntityFile: vi.fn(() => Promise.resolve({ getMetadata: async () => [{ metadata: {} }] })),
   trySetObjectEntityAclPolicy: vi.fn(),
@@ -29,7 +31,7 @@ vi.mock("pino-http", () => ({
   },
 }));
 vi.mock("../lib/objectStorage", () => ({
-  ObjectStorageService: vi.fn(function () { return storage; }),
+  ObjectStorageService: vi.fn(function () { return { ...storage, getVaultFile: async () => ({ createReadStream: () => Readable.from((async function* () { yield (await storage.loadVaultFile()).data; })()) }) }; }),
   ObjectNotFoundError: class ObjectNotFoundError extends Error {},
 }));
 

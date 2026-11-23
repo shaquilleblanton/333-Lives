@@ -1,4 +1,5 @@
 import Constants from "expo-constants";
+import * as Application from "expo-application";
 import { Platform } from "react-native";
 
 type ExpoCfg = {
@@ -12,8 +13,9 @@ export function formatAppVersion(
   cfg: ExpoCfg,
   nativeBuildVersion: string | null | undefined,
   os: string,
+  nativeApplicationVersion?: string | null,
 ): string | null {
-  const version = cfg?.version;
+  const version = nativeApplicationVersion || cfg?.version;
   if (!version) return null;
   const build =
     nativeBuildVersion ||
@@ -22,5 +24,5 @@ export function formatAppVersion(
 }
 
 export function appVersionLabel(): string | null {
-  return formatAppVersion(Constants.expoConfig as ExpoCfg, Constants.nativeBuildVersion, Platform.OS);
+  return formatAppVersion(Constants.expoConfig as ExpoCfg, Application.nativeBuildVersion ?? Constants.nativeBuildVersion, Platform.OS, Application.nativeApplicationVersion);
 }

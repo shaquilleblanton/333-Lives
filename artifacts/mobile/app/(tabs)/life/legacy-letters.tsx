@@ -133,10 +133,11 @@ function LetterDetailModal({ letter, onClose, onSeal, onUnseal, onEdit, onDelete
   isBusy: boolean;
 }) {
   const colors = useColors();
+  const insets = useSafeAreaInsets();
   return (
-    <Modal visible animationType="slide">
+    <Modal visible animationType="slide" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: colors.background }}>
-        <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
+        <View style={[styles.modalHeader, { paddingTop: insets.top + 16, borderBottomColor: colors.border }]}>
           <Pressable onPress={onClose} hitSlop={8}>
             <Feather name="arrow-left" size={22} color={colors.foreground} />
           </Pressable>
@@ -328,6 +329,7 @@ function WriteModal({ visible, letter, onClose, onSave, isSaving }: {
   isSaving: boolean;
 }) {
   const colors = useColors();
+  const insets = useSafeAreaInsets();
   const isEditing = !!letter;
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderState = useAudioRecorderState(recorder);
@@ -571,6 +573,10 @@ function WriteModal({ visible, letter, onClose, onSave, isSaving }: {
   }
 
   async function submit() {
+    if (triggerType === "date" && !triggerDate) {
+      notifyError("Choose a date", "Choose the day this letter opens for you, or select Keep until I share it.");
+      return;
+    }
     if (!title.trim() || !recipientName.trim() || isPickingAttachment || isRecordingActionBusy || recorder.isRecording) return;
     const existingMediaUrl = letter?.mediaType === mediaType ? letter.mediaUrl : null;
     if (mediaType === "text" && !content.trim()) return;
@@ -634,7 +640,7 @@ function WriteModal({ visible, letter, onClose, onSave, isSaving }: {
         recipientName: recipientName.trim(),
         recipientRelation: recipientRelation.trim() || undefined,
         triggerType,
-        ...(triggerType === "date" && triggerDate ? { triggerDate } : {}),
+        triggerDate: triggerType === "date" ? triggerDate : null,
         mediaType,
         content: content.trim() || "",
         mediaUrl: mediaType === "text" ? null : mediaUrl,
@@ -679,7 +685,7 @@ function WriteModal({ visible, letter, onClose, onSave, isSaving }: {
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={closeAndCleanup}>
       <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
+        <View style={[styles.modalHeader, { paddingTop: insets.top + 16, borderBottomColor: colors.border }]}>
           <Pressable accessibilityLabel="Close letter editor" onPress={closeAndCleanup} disabled={isUploading || isSaving || isPickingAttachment || isRecordingActionBusy} hitSlop={8}>
             <Feather name="x" size={22} color={colors.foreground} />
           </Pressable>
@@ -698,7 +704,7 @@ function WriteModal({ visible, letter, onClose, onSave, isSaving }: {
           <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>When</Text>
           <View style={[styles.pills, { marginBottom: 4 }]}>
             {(NEW_TRIGGER_TYPES.includes(letter?.triggerType as TriggerType) || !letter ? NEW_TRIGGER_TYPES : [...NEW_TRIGGER_TYPES, letter.triggerType as TriggerType]).map(t => (
-              <Pressable key={t} onPress={() => setTriggerType(t)}
+              <Pressable key={t} onPress={() => { setTriggerType(t); if (t === "manual") setTriggerDate(null); }}
                 style={[styles.pill, { borderColor: triggerType === t ? colors.primary : colors.border, backgroundColor: triggerType === t ? colors.primary + "1A" : "transparent" }]}>
                 <Text style={[styles.pillText, { color: triggerType === t ? colors.primary : colors.mutedForeground }]}>{TRIGGER_LABELS[t] ?? t}</Text>
               </Pressable>
@@ -928,7 +934,7 @@ const styles = StyleSheet.create({
   empty: { alignItems: "center", paddingTop: 80, gap: 12 },
   emptyTitle: { fontFamily: fonts.serif, fontSize: 20 },
   emptySub: { fontFamily: fonts.sub, fontSize: 14, textAlign: "center" },
-  modalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingVertical: 16, borderBottomWidth: 1, paddingTop: 60 },
+  modalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingVertical: 16, borderBottomWidth: 1 },
   modalTitle: { fontFamily: fonts.serif, fontSize: 18, flex: 1, textAlign: "center" },
   metaCard: { borderRadius: 14, borderWidth: 1, padding: 16, gap: 6 },
   metaRow: { fontFamily: fonts.sub, fontSize: 13 },

@@ -318,7 +318,7 @@ function AlbumView({ collection, onBack }: { collection: MemoryCollection; onBac
   return (
     <View style={[s.container, { paddingTop: insets.top + WEB_TOP_INSET }]}>
       <View style={s.header}>
-        <Pressable onPress={onBack} hitSlop={8}>
+        <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to albums" style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}>
           <Feather name="chevron-left" size={24} color={colors.foreground} />
         </Pressable>
         <View style={{ flex: 1, marginHorizontal: 12 }}>
@@ -404,7 +404,7 @@ function AlbumView({ collection, onBack }: { collection: MemoryCollection; onBac
       {/* Lightbox */}
       <Modal visible={!!lightboxItem} transparent animationType="fade" onRequestClose={() => setLightboxItem(null)}>
         <View style={s.lightboxBg}>
-          <Pressable style={s.lightboxClose} onPress={() => setLightboxItem(null)}>
+          <Pressable style={[s.lightboxClose, { minWidth: 44, minHeight: 44, top: insets.top + 12, alignItems: "center", justifyContent: "center" }]} accessibilityRole="button" accessibilityLabel="Close photo" onPress={() => setLightboxItem(null)}>
             <Feather name="x" size={24} color="#fff" />
           </Pressable>
           {lightboxItem && itemKind(lightboxItem) === "image" ? (

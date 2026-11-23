@@ -1,0 +1,35 @@
+# Phase 3C: security review and release preparation
+
+Status: implemented in the workspace; **not published**. Only the **development** database was synchronized. No production database operation or native build was performed.
+
+## Release blockers
+
+1. New Vault uploads (including audio/video) are limited to 25 MB. The authenticated route checks Content-Length before accepting a body and the raw streaming parser enforces the cap when the request has no Content-Length. Old files remain readable. Vault downloads now read/decrypt their cloud object once and authenticate the GCM ciphertext before returning any plaintext. A one-use AES-CTR-encrypted private temporary file prevents holding the whole file in RAM and allows ranges; the temporary key stays in memory and the file is removed afterward. Three simultaneous Vault streams per viewer per API process are permitted. This is a **per-process**, not distributed, concurrency limit; temporary disk capacity must be provisioned for simultaneous legacy files.
+2. Upload declarations store declared size, type and maximum size; attachment verifies stored metadata against the declaration and allowed type limit. Declared size is enforced when attached (the signed storage PUT itself does not enforce a content-length constraint). URL issuance is limited to 60 per user per rolling hour. A production-only hourly scheduler claims and removes unclaimed uploads older than 24 hours. Its dry-run mode is read-only; the optional `userId` argument confines tests and tooling to one account. The cleanup checks all supported media references and the archive before deleting, locks ledger rows against attachment, rejects foreign ownership, and can be rerun. **Conservative choice:** a claimed upload is retained even if a later entity write fails ambiguously. This prevents deleting media that may have attached successfully; it can leave an unused object that needs reconciliation. A server scaled to zero cannot run the hourly scheduler until it starts. Account deletion erases the user's uploads and Vault storage prefixes, including unreferenced uploads, and retries prefix deletion through its deletion marker.
+3. Joining a Family circle connects people for What's Good and shared events but **does not enable Vault access**. Each person can explicitly share their own Family Vault items with the other; permission is directional and starts off. Both mobile and web invite/accept screens explain this. Existing genuine Vault-invite links retain their prior opt-in; obsolete auto-created `circle-` links do not. Accepting an old Vault invite deduplicates active links. Unlinking revokes both directions and removes duplicate links; blocking still overrides sharing.
+4. Express continues to trust one proxy hop. Structured request logs include only `event: "proxy_hop_observation"` and `forwardedForCount`; they never include the forwarded addresses in that event. Signed media streams use a viewer-specific rate-limit key from a verified token rather than a shared IP.
+
+## Additional review fixes
+
+- Sentry errors, transactions and spans scrub URL query strings in the API, web and mobile apps. Do not put sensitive media tokens in transaction names or other custom free-form payloads.
+- Deleting a Vault item removes every object under that user's item-specific prefix, including version-1 originals and migrated copies, and removes its archived originals. Objects belonging to another user are outside the prefix.
+- Optional **`MEDIA_TOKEN_KEY`** uses a 32-byte base64 key; new signed links include a derived key id. Old SESSION_SECRET-derived tokens still verify until their normal one-hour expiry. When the new key is unset, signing and verification fall back to the derived key. Avoid rotating a configured key within an hour of issuing its links; the current scheme does not maintain a multi-key ring.
+- The AI quota now reserves usage transactionally against both the local-day cap and a rolling 24-hour UTC cap at twice the daily quota. The first observation conservatively accounts for recent pre-ledger usage. Cached responses remain free. A disconnected chat client aborts its provider stream.
+- The former owner-only direct people circle-link route returns **410 Gone**; use invite links. Leaving by one's own reciprocal circle id works for a one-to-one connection, without accidentally ejecting a whole group.
+- Account deletion clears both the circle and hashed old Vault-invite attempt counters.
+
+## Schema and verification
+
+The generated Zod client contains `SetVaultSharingBody` in `lib/api-zod/src/generated/api.ts`. The development-only `pnpm --filter @workspace/db run push` reported **“Changes applied”** without a truncation prompt. The schema includes `vault_shares`, `ai_call_reservations`, and `media_uploads.attached_at` / `cleanup_claimed_at`. An earlier development-only additive SQL application also created these definitions; the Drizzle push reconciled the schema afterward. Nothing was truncated.
+
+Final workspace typecheck: passed. API: 20 files / 302 tests passed. Web: 7 files / 81 tests passed. Mobile: 35 suites / 256 tests passed. Tests exercise cap and chunked bodies, single Vault reads and range responses, release of stream slots, upload claims and cleanup dry-run/retention/idempotency, directional grants and old links, token compatibility, AI reservations and disconnect, proxy count and Sentry scrubbing. See the mobile/web sharing tests for invite copy and controls.
+
+## Secrets and publish-time checks
+
+Add **`MEDIA_TOKEN_KEY`** to deployment secrets before publishing if dedicated signing is wanted: generate a new independent 32-byte base64 key with `openssl rand -base64 32`, and store its result securely in Replit Secrets. Do not put the value in code or this report. The app can fall back without it; keep the existing `SESSION_SECRET` for legacy tokens and Vault v1 files. No other new Phase 3C secret is required. Back up the new media signing key securely before rotation.
+
+Production schema is applied through the managed Publish schema comparison **when the owner publishes later**; review the proposed diff and refuse destructive changes. Do not run the development cleanup or this development push against production. After publishing, inspect API structured logs for `proxy_hop_observation` and `forwardedForCount` on representative web and native requests. Zero means no forwarded header, one means one entry, and values above one mean a chain requiring separate edge/proxy review; the count alone does not prove the right trust setting. Never log the IP values. Confirm a normal page of signed images does not hit the shared signed-out limit.
+
+## Future Vault format (not built)
+
+For files larger than 25 MB, a version-3 format should authenticate bounded chunks independently with per-chunk nonces, bind ordering/length/type into an authenticated manifest, verify ranges by whole authenticated chunks, and stream with backpressure. Retain v1/v2 readers. Design a guarded, resumable migration and key backup plan before increasing upload limits; do not treat the temporary-file path as the permanent large-file solution.

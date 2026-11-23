@@ -220,7 +220,7 @@ describe("Today", () => {
     const { queryByLabelText, getByTestId } = await render(wrap(<Today />));
     expect(queryByLabelText("Sign out")).toBeNull();
     await act(async () => { fireEvent.press(getByTestId("today-habit-3")); });
-    expect(api.__getCheckInHabitSpy()).toHaveBeenCalledWith({ id: 3, data: { status: "great" } }, expect.anything());
+    expect(api.__getCheckInHabitSpy()).toHaveBeenCalledWith({ id: 3, data: { status: "great" } });
   });
 
   it("habits strip shows an error with retry", async () => {

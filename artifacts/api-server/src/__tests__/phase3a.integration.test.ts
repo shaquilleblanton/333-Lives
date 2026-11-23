@@ -118,6 +118,8 @@ describe.sequential("Phase3A authenticated flows", () => {
     const [vault] = await db.insert(vaultItemsTable).values({ userId: a, name: "Family scan", category: "document", visibility: "family",
       fileUrl: `/private/vault/${a}/1/file`, mimeType: "application/pdf", content: "must never reach family" }).returning();
     vaultId = vault.id;
+    expect((await (await api("b", "/vault/family/items")).json()).find((r: { id: number }) => r.id === vaultId)).toBeUndefined();
+    expect((await api("a", `/vault/family/sharing/${b}`, "PUT", { enabled: true })).status).toBe(200);
     const familyItems = await (await api("b", "/vault/family/items")).json();
     expect(familyItems.find((r: { id: number }) => r.id === vaultId).content).toBeUndefined();
     const access = await (await api("b", "/media/access", "POST", { resource: "vault", id: vaultId })).json();

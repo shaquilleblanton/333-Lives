@@ -20,5 +20,5 @@
 - [Store screenshot presentation](store-screenshot-presentation.md) — user requires interface-only shots without phone status indicators.
 - [API compatibility](api-compatibility.md) — security changes must preserve installed TestFlight/web clients; silently strip forbidden write fields.
 - [Cleanup audit journal](cleanup-journal.md) — integrity repair archives every affected original in one schema-defined table; dry runs report counts without writes.
-- [Circle privacy boundary](circle-privacy-boundary.md) — named circles organize reciprocal pairwise connections; Family acceptance also grants Vault family access.
+- [Circle privacy boundary](circle-privacy-boundary.md) — named circles organize reciprocal connections; Family Vault access requires a separate directional opt-in.
 - [Native test boundaries](native-test-boundaries.md) — keep real providers in root integration tests; RNTL 14 has host queries, not renderer-instance queries.

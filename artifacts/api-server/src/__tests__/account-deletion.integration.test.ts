@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const TEST_CLERK_ID = "account-delete-integration-clerk-id";
 const mediaMocks = vi.hoisted(() => ({
+  deleteUserUploads: vi.fn(() => Promise.resolve()),
   removeVaultFile: vi.fn(() => Promise.resolve()),
   deleteObjectEntityFile: vi.fn(() => Promise.resolve()),
 }));

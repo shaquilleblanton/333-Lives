@@ -67,7 +67,7 @@ function TaskRow({
         },
       ]}
     >
-      <Pressable onPress={onToggle} hitSlop={8} style={styles.checkBtn}>
+      <Pressable onPress={onToggle} accessibilityRole="checkbox" accessibilityState={{ checked: task.isCompleted }} accessibilityLabel={`Complete ${task.title}`} style={styles.checkBtn}>
         <Feather
           name={task.isCompleted ? "check-circle" : "circle"}
           size={22}
@@ -103,7 +103,7 @@ function TaskRow({
           )}
         </View>
       </View>
-      <Pressable onPress={onDelete} hitSlop={8} style={{ padding: 4 }}>
+      <Pressable onPress={onDelete} accessibilityRole="button" accessibilityLabel={`Delete ${task.title}`} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}>
         <Feather name="trash-2" size={16} color={colors.mutedForeground + "70"} />
       </Pressable>
     </Pressable>
@@ -126,6 +126,7 @@ function TaskModal({
   isPending: boolean;
 }) {
   const colors = useColors();
+  const insets = useSafeAreaInsets();
   const isEditing = !!task;
 
   const [title, setTitle] = useState(task?.title ?? "");
@@ -152,11 +153,11 @@ function TaskModal({
   }
 
   return (
-    <Modal visible={visible} transparent animationType="slide">
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={{ flex: 1 }}>
         <Pressable style={styles.overlay} onPress={onClose} />
-        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"}>
-        <View style={[styles.sheet, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <KeyboardAvoidingView style={{ maxHeight: "90%", paddingTop: insets.top }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.sheet, { paddingBottom: insets.bottom + 24, backgroundColor: colors.card, borderColor: colors.border }]}>
           <Text style={[styles.sheetTitle, { color: colors.foreground }]}>
             {isEditing ? "Edit Task" : "New Task"}
           </Text>
@@ -248,7 +249,7 @@ function TaskModal({
               </Text>
             )}
           </Pressable>
-        </View>
+        </ScrollView>
         </KeyboardAvoidingView>
       </View>
     </Modal>
@@ -364,7 +365,7 @@ export default function TasksScreen() {
                   {overdue.length ? `${overdue.length} overdue · ` : ""}{dueToday.length} today · {completed.length} done
                 </Text>
               </View>
-              <Pressable onPress={openCreate} style={[styles.addBtn, { backgroundColor: colors.primary }]}>
+              <Pressable onPress={openCreate} accessibilityRole="button" accessibilityLabel="Add task" style={[styles.addBtn, { backgroundColor: colors.primary }]}>
                 <Feather name="plus" size={20} color={colors.primaryForeground} />
               </Pressable>
             </View>
@@ -385,7 +386,7 @@ export default function TasksScreen() {
             {/* Category filter */}
             <View style={[styles.filterRow]}>
               {CATEGORIES_ALL.map(c => (
-                <Pressable key={c} onPress={() => setCatFilter(c)}
+                <Pressable key={c} onPress={() => setCatFilter(c)} accessibilityRole="button" accessibilityLabel={`Filter ${c} tasks`} accessibilityState={{ selected: catFilter === c }}
                   style={[styles.filterPill, { borderColor: catFilter === c ? colors.primary : colors.border, backgroundColor: catFilter === c ? colors.primary + "1A" : "transparent" }]}>
                   <Text style={[styles.filterPillText, { color: catFilter === c ? colors.primary : colors.mutedForeground }]}>
                     {c === "all" ? "All" : c.charAt(0).toUpperCase() + c.slice(1)}
@@ -438,10 +439,10 @@ const styles = StyleSheet.create({
   backBtn: { padding: 4 },
   pageTitle: { fontFamily: fonts.serifBold, fontSize: 28 },
   pageSub: { fontFamily: fonts.sub, fontSize: 13, marginTop: 2 },
-  addBtn: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  addBtn: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   statsRow: { flexDirection: "row", marginBottom: 12 },
   filterRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 4 },
-  filterPill: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, borderWidth: 1 },
+  filterPill: { minHeight: 44, justifyContent: "center", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, borderWidth: 1 },
   filterPillText: { fontFamily: fonts.sub, fontSize: 11 },
   statCard: { borderRadius: 14, borderWidth: 1, padding: 12, alignItems: "center" },
   statValue: { fontFamily: fonts.serifBold, fontSize: 22 },
@@ -452,7 +453,7 @@ const styles = StyleSheet.create({
   taskRow: {
     flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 14, borderWidth: 1, padding: 14,
   },
-  checkBtn: { padding: 2 },
+  checkBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   taskTitle: { fontFamily: fonts.bodyMedium, fontSize: 15, lineHeight: 20 },
   taskMeta: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 },
   dot: { width: 6, height: 6, borderRadius: 3 },

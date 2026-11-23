@@ -1,6 +1,6 @@
 import http from "node:http";
 import { Readable } from "node:stream";
-import { randomUUID, createHmac, createCipheriv, scryptSync } from "node:crypto";
+import { randomUUID, createHash, createHmac, createCipheriv, scryptSync } from "node:crypto";
 import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({ identity: "" as string | null, signal: undefined as AbortSignal | undefined }));
 const cloud = vi.hoisted(() => new Map<string, { data: Buffer; type: string; reads: number; deleted: boolean; gate?: () => Promise<void>; metadata?: Record<string, string> }>());
@@ -91,7 +91,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await new Promise<void>(resolve => server.close(() => resolve()));
   await db.delete(cleanupArchiveTable).where(inArray(cleanupArchiveTable.cleanupRunId, [prefix]));
-  await db.delete(familyInviteAttemptTable).where(inArray(familyInviteAttemptTable.key, ids.flatMap(id => [`circle:${id}`, createHmac("sha256", "").update(String(id)).digest("hex")])));
+  await db.delete(familyInviteAttemptTable).where(inArray(familyInviteAttemptTable.key, ids.flatMap(id => [`circle:${id}`, createHash("sha256").update(String(id)).digest("hex")])));
   await db.delete(usersTable).where(inArray(usersTable.id, ids));
   vi.restoreAllMocks(); vi.unstubAllEnvs();
 });
@@ -129,7 +129,12 @@ describe.sequential("Phase3C release blockers", () => {
     const url = mediaAccess({ resource: "vault", id: row.id }, a).url;
     const response = await fetch(`${base.replace(/\/api$/, "")}${url}`, { headers: { Range: "bytes=2-7" } });
     expect(response.status).toBe(206); expect(await response.text()).toBe(plaintext.subarray(2, 8).toString()); expect(stored.reads).toBe(1);
-    const releases = [acquireVaultStream(a), acquireVaultStream(a), acquireVaultStream(a)];
+    const releases: (() => void)[] = [];
+    await vi.waitFor(() => {
+      releases.splice(0).forEach(release => release());
+      try { for (let i = 0; i < 3; i++) releases.push(acquireVaultStream(a)); }
+      catch (error) { releases.splice(0).forEach(release => release()); throw error; }
+    });
     try { expect((await api(null, url.replace(/^\/api/, ""))).status).toBe(429); } finally { releases.forEach(release => release()); }
     stored.data[stored.data.length - 1] ^= 1;
     const corrupt = await api(null, url.replace(/^\/api/, ""));
@@ -138,10 +143,10 @@ describe.sequential("Phase3C release blockers", () => {
   it("remembers declaration size, rejects a larger real object and preserves a successful attachment claim", async () => {
     const storage = new ObjectStorageService();
     const tooLarge = await declaration(a, "too-large", 5); const removed = object(tooLarge, Buffer.alloc(6));
-    await expect(storage.associateObjectEntity(tooLarge, a, "audio")).rejects.toMatchObject({ status: 413 });
+    await expect(storage.associateObjectEntity(tooLarge, a)).rejects.toMatchObject({ status: 413 });
     expect(removed.deleted).toBe(true);
     const okay = await declaration(a, "claimed", 5); object(okay, Buffer.alloc(5));
-    await expect(storage.associateObjectEntity(okay, a, "audio")).resolves.toBe(okay);
+    await expect(storage.associateObjectEntity(okay, a)).resolves.toBe(okay);
     const [ledger] = await db.select().from(mediaUploadsTable).where(eq(mediaUploadsTable.objectPath, okay));
     expect(ledger.attachedAt).toBeInstanceOf(Date);
   });
@@ -162,7 +167,7 @@ describe.sequential("Phase3C release blockers", () => {
     const age = 25 * 3600_000;
     const orphan = await declaration(b, "orphan", 5, age), live = await declaration(b, "live", 5, age), archived = await declaration(b, "archived", 5, age), claimed = await declaration(b, "claim", 5, age);
     [orphan, live, archived, claimed].forEach(path => object(path, Buffer.alloc(5)));
-    await db.insert(voiceMemosTable).values({ userId: b, title: "Saved memo", objectPath: live, durationSeconds: 1, mimeType: "audio/mp4" });
+    await db.insert(voiceMemosTable).values({ userId: b, title: "Saved memo", objectPath: live, durationSeconds: 1 });
     await db.insert(cleanupArchiveTable).values({ sourceTable: "voice_memos", originalRow: { object_path: archived, user_id: b }, reason: "test", cleanupRunId: prefix });
     await db.update(mediaUploadsTable).set({ attachedAt: new Date() }).where(eq(mediaUploadsTable.objectPath, claimed));
     const dry = await cleanupUnattachedUploads({ dryRun: true, userId: b });

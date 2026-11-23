@@ -84,7 +84,7 @@ export default function SignInScreen() {
         return;
       }
       if (createdSessionId) {
-        setActive!({
+        await setActive!({
           session: createdSessionId,
           navigate: async ({ session, decorateUrl }) => {
             if (session?.currentTask) { setSsoError("Your account needs another security step. Please restart sign-in or contact support."); return; }

@@ -130,6 +130,9 @@ export default function TodayScreen() {
   const lastDay = useRef(dayKey);
   useEffect(() => {
     if (lastDay.current === dayKey) return;
+    if (Object.values(drafts).some(text => text.trim()) || editingIdRef.current !== null) {
+      Alert.alert("A new day has started", "Your unsaved intention drafts were cleared so they don't get saved to the wrong day.");
+    }
     lastDay.current = dayKey;
     draftDayRef.current = dayKey;
     setDrafts({});

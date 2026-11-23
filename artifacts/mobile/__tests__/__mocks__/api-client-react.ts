@@ -632,6 +632,11 @@ export const useDeleteFamilyMemberMoment = jest.fn(() => ({ mutate: _deleteMomen
 
 // Habits mutations
 export const useCheckInHabit = jest.fn(() => ({
+  mutateAsync: async (args: any) => {
+    if (_checkInError) throw _checkInError;
+    _checkInHabit(args);
+    return {};
+  },
   mutate: (args: any, opts?: any) => {
     if (_checkInError) {
       opts?.onError?.(_checkInError);
@@ -784,6 +789,7 @@ export const useAcceptCircleInvite = jest.fn(_mut);
 export { localDay, parseLocalDay, shiftLocalDay } from "../../../../lib/api-client-react/src/local-calendar";
 export const __undoHabit = jest.fn();
 export const useUndoHabitCheckin = jest.fn(() => ({
+  mutateAsync: async (args: any) => { __undoHabit(args); return {}; },
   mutate: (args: any, opts?: any) => { __undoHabit(args); opts?.onSuccess?.(); opts?.onSettled?.(); },
   isPending: false,
 }));

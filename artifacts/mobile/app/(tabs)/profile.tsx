@@ -322,8 +322,10 @@ export default function ProfileScreen() {
   }
 
   async function handleViewAppTour() {
-    await AsyncStorage.removeItem("hasSeenOnboarding");
-    router.push("/onboarding" as any);
+    try {
+      await AsyncStorage.removeItem("hasSeenOnboarding");
+      router.push("/onboarding" as any);
+    } catch { Alert.alert("Couldn't open the tour", "Please try again."); }
   }
 
   async function handleOpenWebResource(url: string) {

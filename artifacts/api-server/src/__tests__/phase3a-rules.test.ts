@@ -157,7 +157,7 @@ describe("D5 upload declarations", () => {
     expect(uploadDeclaration(50, "video/mp4", undefined, "legacy-letter").feature).toBe("legacy-letter");
     expect(vaultSizeLimit("application/rtf")).toBe(25 * MB);
     expect(vaultSizeLimit("image/heic")).toBe(25 * MB);
-    expect(vaultSizeLimit("audio/mp4")).toBe(50 * MB);
-    expect(vaultSizeLimit("video/mp4")).toBe(200 * MB);
+    expect(vaultSizeLimit("audio/mp4")).toBe(25 * MB);
+    expect(vaultSizeLimit("video/mp4")).toBe(25 * MB);
   });
 });

@@ -7,10 +7,14 @@ import { hasObjectReference } from "./upload-references";
 import { logger } from "./logger";
 
 /** Dry-run by default. An attachment claim and cleanup serialize on the ledger row. */
-export async function cleanupUnattachedUploads({ now = new Date(), dryRun = true, batchSize = 100 } = {}) {
+export async function cleanupUnattachedUploads({ now = new Date(), dryRun = true, batchSize = 100, userId }: {
+  now?: Date; dryRun?: boolean; batchSize?: number; userId?: number;
+} = {}) {
+  if (userId !== undefined && (!Number.isSafeInteger(userId) || userId <= 0)) throw new Error("Invalid cleanup userId");
   const cutoff = new Date(now.getTime() - 86400_000);
   const candidates = await db.select().from(mediaUploadsTable).where(and(
     lt(mediaUploadsTable.createdAt, cutoff), isNull(mediaUploadsTable.attachedAt), isNull(mediaUploadsTable.cleanupClaimedAt),
+    userId === undefined ? undefined : eq(mediaUploadsTable.userId, userId),
   )).orderBy(mediaUploadsTable.createdAt).limit(Math.min(1000, Math.max(1, batchSize)));
   const counts = { examined: candidates.length, eligible: 0, deleted: 0, retained: 0, failed: 0 };
   const storage = new ObjectStorageService();
