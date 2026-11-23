@@ -24,12 +24,12 @@ const CURRENT_YEAR = new Date().getFullYear();
 // Include 2023 as the earliest available year (CURRENT_YEAR - 2022 gives correct count).
 const AVAILABLE_YEARS = Array.from({ length: Math.max(1, CURRENT_YEAR - 2022) }, (_, i) => CURRENT_YEAR - i);
 
-const MOOD_EMOJI: Record<string, string> = {
-  great: "🌟",
-  good: "😊",
-  okay: "😐",
-  rough: "😔",
-  struggling: "💙",
+const MOOD_ICON: Record<string, keyof typeof Feather.glyphMap> = {
+  great: "sun",
+  good: "smile",
+  okay: "meh",
+  rough: "cloud",
+  struggling: "cloud-rain",
 };
 
 function SectionHeader({ label }: { label: string }) {
@@ -101,7 +101,10 @@ export default function ReviewScreen() {
       contentContainerStyle={{ paddingTop: contentTop, paddingBottom: contentBottom, paddingHorizontal: 20 }}
     >
       <Pressable
-        onPress={() => router.back()}
+        testID="button-back"
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={() => { if (router.canGoBack?.() ?? true) router.back(); else router.replace("/(tabs)" as never); }}
         style={({ pressed }) => [styles.backBtn, { opacity: pressed ? 0.6 : 1 }]}
         hitSlop={10}
       >
@@ -211,7 +214,7 @@ export default function ReviewScreen() {
                 <Text style={[styles.subLabel, { color: colors.mutedForeground }]}>MOOD BREAKDOWN</Text>
                 {moodEntries.map(([mood, cnt]) => (
                   <View key={mood} style={styles.moodRow}>
-                    <Text style={styles.moodEmoji}>{MOOD_EMOJI[mood] ?? "😐"}</Text>
+                    <View style={styles.moodEmoji} accessibilityLabel={mood}><Feather name={MOOD_ICON[mood] ?? "meh"} size={15} color={colors.primary} /></View>
                     <View style={[styles.moodBarBg, { backgroundColor: colors.muted + "40" }]}>
                       <View
                         style={[
@@ -258,7 +261,7 @@ export default function ReviewScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  backBtn: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 20 },
+  backBtn: { minHeight: 44, alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 20 },
   backText: { fontSize: 14, fontFamily: fonts.body },
   titleRow: { flexDirection: "row", alignItems: "flex-end", marginBottom: 28, gap: 12 },
   eyebrow: { fontSize: 10, fontFamily: fonts.body, letterSpacing: 2, textTransform: "uppercase", marginBottom: 4 },

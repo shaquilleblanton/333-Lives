@@ -3,6 +3,10 @@ import {
   useGetAffirmations,
   useGetGratitudeEntries,
   useGetIntentions,
+  parseLocalDay,
+  getGetIntentionsQueryKey,
+  getGetGratitudeEntriesQueryKey,
+  getGetAffirmationsQueryKey,
 } from "@workspace/api-client-react";
 import { router, useLocalSearchParams } from "expo-router";
 import React from "react";
@@ -24,9 +28,9 @@ const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
 const WEB_BOTTOM_INSET = Platform.OS === "web" ? 100 : 0;
 
 function formatDate(dateStr: string): string {
-  // Parse as local date to avoid UTC offset shifting the day
-  const [year, month, day] = dateStr.split("-").map(Number);
-  const d = new Date(year!, month! - 1, day!);
+  // Local calendar key; never new Date("YYYY-MM-DD") (that is UTC midnight).
+  const d = parseLocalDay(dateStr);
+  if (!d) return "Unknown day";
   return d.toLocaleDateString("en-US", {
     weekday: "long",
     year: "numeric",
@@ -46,13 +50,13 @@ export default function DayDetailScreen() {
   const complete = wasComplete === "true";
 
   const { data: intentionsData, isLoading: intentionsLoading } =
-    useGetIntentions({ date: date ?? undefined }, { query: { enabled: !!date } as any });
+    useGetIntentions({ date: date ?? undefined }, { query: { enabled: !!date, queryKey: getGetIntentionsQueryKey({ date: date ?? undefined }) } });
 
   const { data: gratitudeRows, isLoading: gratitudeLoading } =
-    useGetGratitudeEntries({ date: date ?? undefined }, { query: { enabled: !!date } as any });
+    useGetGratitudeEntries({ date: date ?? undefined }, { query: { enabled: !!date, queryKey: getGetGratitudeEntriesQueryKey({ date: date ?? undefined }) } });
 
   const { data: affirmationRows, isLoading: affirmationLoading } =
-    useGetAffirmations({ date: date ?? undefined }, { query: { enabled: !!date } as any });
+    useGetAffirmations({ date: date ?? undefined }, { query: { enabled: !!date, queryKey: getGetAffirmationsQueryKey({ date: date ?? undefined }) } });
 
   const sorted = [...(intentionsData ?? [])].sort((a, b) => a.order - b.order);
   const completedCount = sorted.filter((i) => i.isCompleted).length;
@@ -87,7 +91,10 @@ export default function DayDetailScreen() {
         ]}
       >
         <Pressable
-          onPress={() => router.back()}
+          testID="button-back"
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={() => { if (router.canGoBack?.() ?? true) router.back(); else router.replace("/(tabs)" as never); }}
           style={({ pressed }) => [styles.backBtn, { opacity: pressed ? 0.6 : 1 }]}
           hitSlop={12}
         >
@@ -312,6 +319,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   backBtn: {
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,

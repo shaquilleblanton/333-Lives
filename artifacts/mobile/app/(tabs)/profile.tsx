@@ -34,6 +34,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts } from "@/constants/fonts";
 import { WEB_URLS } from "@/constants/links";
 import { THEMES, useTheme } from "@/contexts/ThemeContext";
+import { appVersionLabel } from "@/utils/appVersion";
 import { useColors } from "@/hooks/useColors";
 import { AI_CONSENT_COPY } from "@/components/AiConsentCard";
 import { clearAllLocalAppData } from "@/utils/accountCleanup";
@@ -475,7 +476,9 @@ export default function ProfileScreen() {
           onPress={() => setThemeOpen(true)} />
         <MenuItem icon="play-circle" label="View App Tour" sub="Replay the intro walkthrough"
           onPress={handleViewAppTour} />
-        <MenuItem icon="info" label="Version" rightLabel="333 Lives" />
+        <MenuItem icon="shield" label="Blocked People" sub="Manage who you've blocked in What's Good"
+          testID="menu-blocked-people" onPress={() => router.push("/(tabs)/blocked-people" as any)} />
+        <MenuItem icon="info" label="Version" rightLabel={appVersionLabel() ?? "Unavailable"} testID="menu-version" />
       </Section>
 
       <Section title="HELP & LEGAL">

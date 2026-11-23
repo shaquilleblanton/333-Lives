@@ -22,6 +22,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 // ── Mocks ──────────────────────────────────────────────────────────────────
 
+jest.mock("expo-audio", () => ({
+  setAudioModeAsync: jest.fn(async () => {}),
+  useAudioPlayer: jest.fn(() => ({ play: jest.fn(), pause: jest.fn(), replace: jest.fn() })),
+  useAudioPlayerStatus: jest.fn(() => ({ playing: false, didJustFinish: false })),
+}));
 jest.mock("expo-image-picker", () => ({
   requestMediaLibraryPermissionsAsync: jest.fn(() => Promise.resolve({ status: "denied" })),
   requestCameraPermissionsAsync: jest.fn(() => Promise.resolve({ status: "denied" })),

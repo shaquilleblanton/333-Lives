@@ -11,6 +11,7 @@ import {
   useDeleteFamilyMemberMoment,
   getGetFamilyMembersQueryKey,
   getGetFamilyMemberMomentsQueryKey,
+  localDay,
 } from "@workspace/api-client-react";
 import type { FamilyMember, FamilyMemberMoment } from "@workspace/api-client-react";
 import {
@@ -227,7 +228,7 @@ function MemberDetail({ member, onEdit, onClose, onDelete }: {
 
   const [showAddMoment, setShowAddMoment] = useState(false);
   const [momentForm, setMomentForm] = useState({
-    date: new Date().toISOString().split("T")[0],
+    date: localDay(),
     type: "memory" as string,
     title: "",
     description: "",
@@ -242,7 +243,7 @@ function MemberDetail({ member, onEdit, onClose, onDelete }: {
     await createMoment.mutateAsync({ memberId: member.id, data: momentForm as any });
     invalidateMoments();
     setShowAddMoment(false);
-    setMomentForm({ date: new Date().toISOString().split("T")[0], type: "memory", title: "", description: "" });
+    setMomentForm({ date: localDay(), type: "memory", title: "", description: "" });
   }
 
   const byYear = moments.reduce<Record<string, FamilyMemberMoment[]>>((acc, m) => {
@@ -423,7 +424,8 @@ function MemberDetail({ member, onEdit, onClose, onDelete }: {
                               </div>
                               <button
                                 onClick={() => deleteMoment.mutate({ memberId: member.id, id: moment.id }, { onSuccess: invalidateMoments })}
-                                className="opacity-0 group-hover:opacity-100 transition-opacity p-1 text-muted-foreground hover:text-destructive rounded"
+                                  aria-label={`Delete moment ${moment.title}`}
+                                className="min-w-11 min-h-11 flex items-center justify-center sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity p-1 text-muted-foreground hover:text-destructive rounded"
                               >
                                 <Trash2 className="w-3 h-3" />
                               </button>

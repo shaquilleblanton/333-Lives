@@ -1,3 +1,4 @@
+import { localDay, parseLocalDay } from "@workspace/api-client-react";
 import { useState, useMemo } from "react";
 import { format, differenceInDays, startOfDay } from "date-fns";
 import { motion } from "framer-motion";
@@ -17,6 +18,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
+
+/** Create body: the route takes a local calendar day (YYYY-MM-DD), not a timestamp. */
+export function buildGratitudeCreateBody<T extends object>(formData: T, now: Date = new Date()): T & { date: string } {
+  return { ...formData, date: localDay(now) };
+}
+
+/** Gratitude dates are calendar days; parse them in local time. */
+function calendarDay(value: string): Date {
+  return parseLocalDay(value.slice(0, 10)) ?? new Date(value);
+}
 import { cn } from "@/lib/utils";
 
 export default function Gratitude() {
@@ -36,16 +47,16 @@ export default function Gratitude() {
     let expectedDate = startOfDay(new Date());
 
     // If today is missing, check if yesterday exists (streak might just be pending for today)
-    const hasToday = sorted.some(e => startOfDay(new Date(e.date)).getTime() === expectedDate.getTime());
+    const hasToday = sorted.some(e => startOfDay(calendarDay(e.date)).getTime() === expectedDate.getTime());
     
     if (!hasToday) {
       expectedDate.setDate(expectedDate.getDate() - 1);
-      const hasYesterday = sorted.some(e => startOfDay(new Date(e.date)).getTime() === expectedDate.getTime());
+      const hasYesterday = sorted.some(e => startOfDay(calendarDay(e.date)).getTime() === expectedDate.getTime());
       if (!hasYesterday) return 0;
     }
 
     for (const entry of sorted) {
-      const entryDate = startOfDay(new Date(entry.date));
+      const entryDate = startOfDay(calendarDay(entry.date));
       if (entryDate.getTime() === expectedDate.getTime()) {
         currentStreak++;
         expectedDate.setDate(expectedDate.getDate() - 1);
@@ -112,7 +123,7 @@ export default function Gratitude() {
       );
     } else {
       createEntry.mutate(
-        { data: { ...formData, date: new Date().toISOString() } },
+        { data: buildGratitudeCreateBody(formData) },
         {
           onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: getGetTodayGratitudeEntryQueryKey() });
@@ -311,7 +322,7 @@ export default function Gratitude() {
                 >
                   <div className="flex items-center gap-6">
                     <span className="text-sm font-subheading text-muted-foreground min-w-24">
-                      {format(new Date(entry.date), "MMM d, yyyy")}
+                      {format(calendarDay(entry.date), "MMM d, yyyy")}
                     </span>
                     <span className="font-serif text-foreground/80 truncate max-w-[200px] md:max-w-md">
                       {entry.item1}

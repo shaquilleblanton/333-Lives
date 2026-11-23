@@ -75,6 +75,8 @@ export const MediaReferenceResource = {
   'pulse-post': 'pulse-post',
   avatar: 'avatar',
   vault: 'vault',
+  message: 'message',
+  'legacy-letter': 'legacy-letter',
 } as const;
 
 export interface MediaReference {
@@ -139,6 +141,8 @@ export interface Message {
   title: string;
   content?: string | null;
   audioUrl?: string | null;
+  /** Short-lived signed playback URL, absent while sealed. */
+  audioAccessUrl?: string | null;
   type: MessageType;
   unlockDate: string;
   /** True only when the content is included (date reached and no passcode). */
@@ -194,6 +198,8 @@ export interface UnlockedMessage {
   type: UnlockedMessageType;
   content?: string | null;
   audioUrl?: string | null;
+  /** Short-lived playback capability issued only after successful unlock. */
+  audioAccessUrl?: string | null;
   recipientName?: string | null;
   unlockDate: string;
 }
@@ -1415,6 +1421,8 @@ export interface LegacyLetter {
   isSealed: boolean;
   mediaType: LegacyLetterMediaType;
   mediaUrl?: string;
+  /** Owner-only short-lived playback link for a stored recording. */
+  mediaAccessUrl?: string | null;
   mediaDurationSec?: number;
   promptText?: string;
   deliveredAt?: string;
@@ -2359,6 +2367,19 @@ export const GetEventsType = {
   medication: 'medication',
   routine: 'routine',
 } as const;
+
+export type UpdateHabitCheckinBodyStatus = typeof UpdateHabitCheckinBodyStatus[keyof typeof UpdateHabitCheckinBodyStatus];
+
+
+export const UpdateHabitCheckinBodyStatus = {
+  great: 'great',
+  okay: 'okay',
+  struggling: 'struggling',
+} as const;
+
+export type UpdateHabitCheckinBody = {
+  status: UpdateHabitCheckinBodyStatus;
+};
 
 export type GetIntentionsParams = {
 /**

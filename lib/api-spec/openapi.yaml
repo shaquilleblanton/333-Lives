@@ -1097,6 +1097,36 @@ paths:
                 $ref: "#/components/schemas/SuccessResponse"
 
   /habits/{id}/checkin:
+    patch:
+      operationId: updateHabitCheckin
+      tags: [habits]
+      summary: Change only today's existing check-in mood
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [great, okay, struggling]
+      responses:
+        "200":
+          description: Updated check-in without deleting it or changing its day
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HabitCheckin"
+        "409":
+          description: No check-in exists for today
     delete:
       operationId: undoHabitCheckin
       tags: [habits]
@@ -3563,7 +3593,7 @@ components:
       properties:
         resource:
           type: string
-          enum: [memo, person, family-member, collection, collection-item, story-answer, life-event, pulse-post, avatar, vault]
+          enum: [memo, person, family-member, collection, collection-item, story-answer, life-event, pulse-post, avatar, vault, message, legacy-letter]
         id: { type: integer }
         index: { type: integer, minimum: 0, maximum: 9 }
     MediaAccess:
@@ -3645,6 +3675,10 @@ components:
         audioUrl:
           type: string
           nullable: true
+        audioAccessUrl:
+          type: string
+          nullable: true
+          description: Short-lived signed playback URL, absent while sealed.
         type:
           type: string
           enum: [text, audio, video]
@@ -3716,6 +3750,10 @@ components:
         audioUrl:
           type: string
           nullable: true
+        audioAccessUrl:
+          type: string
+          nullable: true
+          description: Short-lived playback capability issued only after successful unlock.
         recipientName:
           type: string
           nullable: true
@@ -5000,6 +5038,10 @@ components:
           enum: [text, voice, video]
         mediaUrl:
           type: string
+        mediaAccessUrl:
+          type: string
+          nullable: true
+          description: Owner-only short-lived playback link for a stored recording.
         mediaDurationSec:
           type: integer
         promptText:

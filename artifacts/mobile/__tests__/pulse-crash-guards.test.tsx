@@ -311,10 +311,8 @@ describe("Pulse: report and block", () => {
     expect(queryByLabelText("Report or block")).toBeNull();
   });
 
-  it("files a report through feedback and hides the post", async () => {
+  it("files a report via the Pulse report endpoint with the chosen reason and hides the post", async () => {
     mockApi.__setPulsePosts([otherPost]);
-    const reportSpy = mockApi.__getCreateFeedback();
-    reportSpy.mockImplementation((_args: any, opts: any) => opts?.onSuccess?.());
 
     pressButton("Report post");
     pressButton("Spam or scam");
@@ -322,13 +320,8 @@ describe("Pulse: report and block", () => {
     const { getByLabelText, queryByText } = await render(withProviders(<PulseScreen />));
     fireEvent.press(getByLabelText("Report or block"));
 
-    expect(reportSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ appArea: "pulse-report", type: "bug" }),
-      }),
-      expect.anything(),
-    );
-    expect(reportSpy.mock.calls[0][0].data.details).toContain("Post ID: 30");
+    expect(mockApi.__reportPost).toHaveBeenCalledWith({ id: 30, data: { reason: "Spam or scam" } });
+    expect(mockApi.__getCreateFeedback()).not.toHaveBeenCalled();
     expect(alertSpy).toHaveBeenCalledWith("Report sent", expect.any(String));
     await waitFor(() => expect(queryByText("Someone else's post")).toBeNull());
   });
@@ -344,5 +337,6 @@ describe("Pulse: report and block", () => {
     fireEvent.press(getByLabelText("Report or block"));
 
     await waitFor(() => expect(queryByText("Block me")).toBeNull());
+    expect(mockApi.__blockUser).toHaveBeenCalledWith({ userId: 8 });
   });
 });

@@ -14,6 +14,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { HeaderBackButton } from "@/components/HeaderBackButton";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { fonts } from "@/constants/fonts";
@@ -82,10 +83,11 @@ export default function StreakScreen() {
       }
     >
       <View style={styles.header}>
+        <HeaderBackButton fallback="/(tabs)" />
         <Text style={[styles.eyebrow, { color: colors.primary }]}>
           YOUR LEGACY, ONE DAY AT A TIME
         </Text>
-        <Text style={[styles.title, { color: colors.foreground }]}>Intention Streak</Text>
+        <Text accessibilityRole="header" style={[styles.title, { color: colors.foreground }]}>Intention Streak</Text>
       </View>
 
       <View style={styles.statsRow}>
@@ -171,11 +173,12 @@ export default function StreakScreen() {
               ))}
             </ScrollView>
             <View style={styles.legend}>
-              <Text style={[styles.legendText, { color: colors.mutedForeground }]}>Less</Text>
               <View style={[styles.cell, { backgroundColor: colors.muted }]} />
-              <View style={[styles.cell, { backgroundColor: colors.primary + "80" }]} />
+              <Text testID="legend-incomplete" style={[styles.legendText, { color: colors.mutedForeground }]}>Not complete</Text>
               <View style={[styles.cell, { backgroundColor: colors.primary }]} />
-              <Text style={[styles.legendText, { color: colors.mutedForeground }]}>More</Text>
+              <Text testID="legend-complete" style={[styles.legendText, { color: colors.mutedForeground }]}>All three done</Text>
+              <View style={[styles.cell, { borderWidth: 1.5, borderColor: colors.primary }]} />
+              <Text testID="legend-today" style={[styles.legendText, { color: colors.mutedForeground }]}>Today</Text>
             </View>
           </>
         ) : (

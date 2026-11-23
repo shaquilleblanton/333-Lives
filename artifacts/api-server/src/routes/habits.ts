@@ -74,4 +74,22 @@ router.delete("/habits/:id/checkin", async (req, res) => {
   if (!habit) return res.status(404).json({ error: "Habit not found" });
   return res.json(await build(habit, req));
 });
+// Explicit mood edits must not change the idempotent POST retry contract.
+router.patch("/habits/:id/checkin", async (req, res) => {
+  const habitId = parseIntParam(req.params.id), userId = getUserId(req), today = getTodayDate(req);
+  if (typeof req.body?.status !== "string") return res.status(400).json({ error: "Choose great, okay or struggling." });
+  const parsed = insertHabitCheckinSchema.pick({ status: true }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Choose great, okay or struggling." });
+  const result = await db.transaction(async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(${userId}, hashtext(${`habit:${habitId}:${today}`}))`);
+    const [habit] = await tx.select().from(habitsTable).where(and(eq(habitsTable.id, habitId), eq(habitsTable.userId, userId)));
+    if (!habit) return null;
+    const rows = await tx.update(habitCheckinsTable).set({ status: parsed.data.status })
+      .where(and(eq(habitCheckinsTable.habitId, habitId), eq(habitCheckinsTable.date, today))).returning();
+    return rows.at(0) ?? false;
+  });
+  if (result === null) return res.status(404).json({ error: "Habit not found" });
+  if (result === false) return res.status(409).json({ error: "Check in for today first, then choose your mood." });
+  return res.json(result);
+});
 export default router;

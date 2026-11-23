@@ -29,6 +29,7 @@ jest.mock("expo-haptics", () => ({
 
 jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
+  useRouter: () => ({ push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => false }),
 }));
 
 jest.mock("react-native-safe-area-context", () => ({

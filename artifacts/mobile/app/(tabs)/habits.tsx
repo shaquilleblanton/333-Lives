@@ -1,7 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import {
   getGetHabitsQueryKey,
-  useCheckInHabit,
   useCreateHabit,
   useDeleteHabit,
   useGetHabits,
@@ -10,7 +9,7 @@ import {
 } from "@workspace/api-client-react";
 import * as Haptics from "expo-haptics";
 import { useQueryClient } from "@tanstack/react-query";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -30,6 +29,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
 import { ErrorRetryView } from "@/components/ErrorRetryView";
+import { useHabitActions } from "@/hooks/useHabitActions";
 import {
   DEFAULT_HABIT_CATEGORY,
   HABIT_CATEGORIES,
@@ -42,14 +42,14 @@ const WEB_BOTTOM_INSET = Platform.OS === "web" ? 100 : 0;
 
 type MoodStatus = "great" | "okay" | "struggling";
 
-const MOODS: { value: MoodStatus; emoji: string; label: string }[] = [
-  { value: "great", emoji: "🔥", label: "Great" },
-  { value: "okay", emoji: "😊", label: "Okay" },
-  { value: "struggling", emoji: "😓", label: "Struggling" },
+const MOODS: { value: MoodStatus; icon: keyof typeof Feather.glyphMap; label: string }[] = [
+  { value: "great", icon: "sun", label: "Great" },
+  { value: "okay", icon: "cloud", label: "Okay" },
+  { value: "struggling", icon: "cloud-rain", label: "Struggling" },
 ];
 
-function moodEmoji(status: string | null | undefined): string {
-  return MOODS.find((m) => m.value === status)?.emoji ?? "✓";
+function moodIcon(status: string | null | undefined): keyof typeof Feather.glyphMap {
+  return MOODS.find((m) => m.value === status)?.icon ?? "check";
 }
 
 function moodDotColor(
@@ -76,7 +76,7 @@ export default function HabitsScreen() {
     isRefetching,
   } = useGetHabits();
 
-  const checkIn = useCheckInHabit();
+  const { checkInHabit, undoHabit, setHabitMood, isBusy: habitBusy } = useHabitActions();
   const createHabit = useCreateHabit();
   const deleteHabit = useDeleteHabit();
   const updateHabit = useUpdateHabit();
@@ -87,7 +87,6 @@ export default function HabitsScreen() {
   const [desc, setDesc] = useState("");
   const [category, setCategory] = useState<HabitCategoryValue>(DEFAULT_HABIT_CATEGORY);
   const formPending = createHabit.isPending || updateHabit.isPending;
-  const [actionTarget, setActionTarget] = useState<Pick<Habit, "id" | "name" | "description" | "category"> | null>(null);
 
   function closeForm() {
     if (formPending) return;
@@ -114,20 +113,6 @@ export default function HabitsScreen() {
     setCreateOpen(true);
   }
 
-  function openActions(h: { id: number; name?: string | null; description?: string | null; category?: string | null }) {
-    if (Platform.OS === "web") {
-      setActionTarget(h as NonNullable<typeof actionTarget>);
-      return;
-    }
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const label = h.name ?? "Unnamed Habit";
-    Alert.alert(label, undefined, [
-      { text: "Edit", onPress: () => openEdit(h) },
-      { text: "Delete", style: "destructive", onPress: () => confirmDelete(h.id, label) },
-      { text: "Cancel", style: "cancel" },
-    ]);
-  }
-
   // Mood picker state
   const [moodTarget, setMoodTarget] = useState<number | null>(null);
 
@@ -140,8 +125,20 @@ export default function HabitsScreen() {
     qc.invalidateQueries({ queryKey: getGetHabitsQueryKey() });
   }
 
-  function handleCheckIn(id: number, alreadyDone: boolean) {
-    if (alreadyDone) return;
+  // Tap: check in (great) or undo today's check-in. Long press: mood picker
+  // plus edit/delete. A long press suppresses the trailing tap so it can never
+  // double-submit a check-in.
+  const longPressed = useRef<{ id: number; at: number } | null>(null);
+  function handlePress(id: number, alreadyDone: boolean) {
+    const lp = longPressed.current;
+    if (lp && lp.id === id && Date.now() - lp.at < 800) return;
+    if (moodTarget != null) return;
+    if (alreadyDone) undoHabit(id);
+    else checkInHabit(id, "great");
+  }
+
+  function handleLongPress(id: number) {
+    longPressed.current = { id, at: Date.now() };
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setMoodTarget(id);
   }
@@ -150,15 +147,9 @@ export default function HabitsScreen() {
     const id = moodTarget;
     if (id == null) return;
     setMoodTarget(null);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    checkIn.mutate(
-      { id, data: { status } },
-      {
-        onSuccess: invalidate,
-        onError: () =>
-          Alert.alert("Oops", "Couldn't check in. Please try again."),
-      }
-    );
+    longPressed.current = null;
+    const h = all.find((x) => x.id === id);
+    setHabitMood(id, status, !!h?.checkedInToday);
   }
 
   function handleCreate() {
@@ -331,9 +322,7 @@ export default function HabitsScreen() {
         ) : (
           <View style={{ gap: 10, marginTop: 20 }}>
             {all.map((h) => {
-              const isBusy =
-                checkIn.isPending &&
-                (checkIn.variables as any)?.id === h.id;
+              const isBusy = habitBusy(h.id);
               const todayStatus = (h as any).todayStatus as string | null | undefined;
 
               const recentCheckins = (h as any).recentCheckins as RecentCheckin[] | undefined;
@@ -342,9 +331,13 @@ export default function HabitsScreen() {
               return (
                 <Pressable
                   key={h.id}
-                  onPress={() => handleCheckIn(h.id, h.checkedInToday)}
-                  onLongPress={() => openActions(h)}
-                  accessibilityHint="Tap to check in. Hold for edit and delete."
+                  testID={`habit-card-${h.id}`}
+                  onPress={() => handlePress(h.id, h.checkedInToday)}
+                  onLongPress={() => handleLongPress(h.id)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: h.checkedInToday, busy: isBusy }}
+                  accessibilityLabel={h.name ?? "Unnamed Habit"}
+                  accessibilityHint={h.checkedInToday ? "Tap to undo today's check-in. Hold for more options." : "Tap to check in. Hold to choose how it went, edit, or delete."}
                   delayLongPress={500}
                   style={({ pressed }) => [
                     s.card,
@@ -379,9 +372,7 @@ export default function HabitsScreen() {
                         <ActivityIndicator size="small" color={colors.primary} />
                       ) : h.checkedInToday ? (
                         todayStatus ? (
-                          <Text style={{ fontSize: 14 }}>
-                            {moodEmoji(todayStatus)}
-                          </Text>
+                          <Feather name={moodIcon(todayStatus)} size={14} color={colors.primaryForeground} />
                         ) : (
                           <Feather
                             name="check"
@@ -517,35 +508,10 @@ export default function HabitsScreen() {
           <Text
             style={[s.hint, { color: colors.mutedForeground }]}
           >
-            Tap to check in · Hold to edit or delete
+            Tap to check in or undo · Hold for mood, edit, delete
           </Text>
         )}
       </ScrollView>
-
-      {/* React Native's Alert action menu is native-only. */}
-      <Modal visible={actionTarget != null} transparent animationType="fade" onRequestClose={() => setActionTarget(null)}>
-        <View style={{ flex: 1, justifyContent: "center", padding: 24, backgroundColor: colors.background + "CC" }}>
-          <View style={{ backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, borderRadius: 18, padding: 20, gap: 12 }}>
-            <Text style={[s.modalTitle, { color: colors.foreground }]}>{actionTarget?.name}</Text>
-            <Pressable accessibilityRole="button" onPress={() => {
-              if (actionTarget) openEdit(actionTarget);
-              setActionTarget(null);
-            }} style={{ padding: 12 }}>
-              <Text style={{ color: colors.foreground, fontFamily: fonts.sub }}>Edit</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={() => {
-              const target = actionTarget;
-              setActionTarget(null);
-              if (target) confirmDelete(target.id, target.name ?? "Habit");
-            }} style={{ padding: 12 }}>
-              <Text style={{ color: colors.destructive, fontFamily: fonts.sub }}>Delete</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={() => setActionTarget(null)} style={{ padding: 12 }}>
-              <Text style={{ color: colors.mutedForeground, fontFamily: fonts.sub }}>Cancel</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
 
       {/* ── Mood picker modal ── */}
       <Modal
@@ -573,10 +539,14 @@ export default function HabitsScreen() {
               </Text>
             )}
 
+            {(
             <View style={s.moodRow}>
               {MOODS.map((m) => (
                 <Pressable
                   key={m.value}
+                  testID={`mood-${m.value}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Check in: ${m.label}`}
                   onPress={() => submitMood(m.value)}
                   style={({ pressed }) => [
                     s.moodBtn,
@@ -587,16 +557,45 @@ export default function HabitsScreen() {
                     },
                   ]}
                 >
-                  <Text style={s.moodEmoji}>{m.emoji}</Text>
+                  <Feather name={m.icon} size={24} color={colors.primary} />
                   <Text style={[s.moodLabel, { color: colors.foreground }]}>
                     {m.label}
                   </Text>
                 </Pressable>
               ))}
             </View>
+            )}
+
+            <View style={s.modalBtns}>
+              <Pressable
+                testID="habit-action-edit"
+                accessibilityRole="button"
+                onPress={() => {
+                  const h = moodTargetHabit;
+                  setMoodTarget(null);
+                  if (h) openEdit(h);
+                }}
+                style={[s.modalBtn, { borderColor: colors.border, marginBottom: 10 }]}
+              >
+                <Text style={{ color: colors.foreground, fontFamily: fonts.sub }}>Edit</Text>
+              </Pressable>
+              <Pressable
+                testID="habit-action-delete"
+                accessibilityRole="button"
+                onPress={() => {
+                  const h = moodTargetHabit;
+                  setMoodTarget(null);
+                  if (h) confirmDelete(h.id, h.name ?? "Habit");
+                }}
+                style={[s.modalBtn, { borderColor: colors.border, marginBottom: 10 }]}
+              >
+                <Text style={{ color: colors.destructive, fontFamily: fonts.sub }}>Delete</Text>
+              </Pressable>
+            </View>
 
             <Pressable
-              onPress={() => setMoodTarget(null)}
+              accessibilityRole="button"
+              onPress={() => { longPressed.current = null; setMoodTarget(null); }}
               style={[s.cancelBtn, { borderColor: colors.border }]}
             >
               <Text style={{ color: colors.mutedForeground, fontFamily: fonts.sub }}>
@@ -886,9 +885,6 @@ const s = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
     gap: 6,
-  },
-  moodEmoji: {
-    fontSize: 28,
   },
   moodLabel: {
     fontFamily: fonts.sub,

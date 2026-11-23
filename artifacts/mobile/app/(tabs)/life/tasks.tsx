@@ -5,10 +5,11 @@ import {
   useUpdateTask,
   useDeleteTask,
   getGetTasksQueryKey,
+  localDay,
+  parseLocalDay,
 } from "@workspace/api-client-react";
 import type { Task } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { router } from "expo-router";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
@@ -28,8 +29,10 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
+import { ScreenBackButton } from "@/components/ScreenBackButton";
 import { priorityColors } from "@/constants/colors";
 import { ErrorRetryView } from "@/components/ErrorRetryView";
+import { DateTimeField } from "@/components/DateTimeField";
 
 type Priority = "low" | "medium" | "high";
 type Category = "personal" | "finance" | "health" | "family" | "work" | "other";
@@ -43,7 +46,7 @@ const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
 const WEB_BOTTOM_INSET = Platform.OS === "web" ? 100 : 0;
 
 function todayKey() {
-  return new Date().toISOString().split("T")[0];
+  return localDay();
 }
 
 function TaskRow({
@@ -92,7 +95,7 @@ function TaskRow({
           {task.dueDate ? (
             <Text style={[styles.taskMetaText, { color: overdue ? PRIORITY_COLORS.high : colors.mutedForeground }]}>
               {" · "}
-              {new Date(task.dueDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+              {(parseLocalDay(task.dueDate.slice(0, 10)) ?? new Date()).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
             </Text>
           ) : null}
           {overdue && !task.isCompleted && (
@@ -127,7 +130,7 @@ function TaskModal({
 
   const [title, setTitle] = useState(task?.title ?? "");
   const [notes, setNotes] = useState(task?.notes ?? "");
-  const [dueDate, setDueDate] = useState(task?.dueDate ?? "");
+  const [dueDate, setDueDate] = useState(task?.dueDate?.slice(0, 10) ?? "");
   const [priority, setPriority] = useState<Priority>((task?.priority as Priority) ?? "medium");
   const [category, setCategory] = useState<Category>((task?.category as Category) ?? "personal");
 
@@ -135,7 +138,7 @@ function TaskModal({
     if (visible) {
       setTitle(task?.title ?? "");
       setNotes(task?.notes ?? "");
-      setDueDate(task?.dueDate ?? "");
+      setDueDate(task?.dueDate?.slice(0, 10) ?? "");
       setPriority((task?.priority as Priority) ?? "medium");
       setCategory((task?.category as Category) ?? "personal");
     }
@@ -144,10 +147,7 @@ function TaskModal({
   function submit() {
     if (!title.trim()) return;
     let finalDueDate: string | null = null;
-    if (dueDate.trim()) {
-      const d = new Date(dueDate.trim() + "T12:00:00");
-      if (!isNaN(d.getTime())) finalDueDate = dueDate.trim();
-    }
+    if (dueDate && parseLocalDay(dueDate.slice(0, 10))) finalDueDate = dueDate.slice(0, 10);
     onSave({ title: title.trim(), notes: notes.trim(), dueDate: finalDueDate, priority, category });
   }
 
@@ -180,14 +180,14 @@ function TaskModal({
             returnKeyType="next"
           />
 
-          <TextInput
-            value={dueDate}
-            onChangeText={setDueDate}
-            placeholder="Due date: YYYY-MM-DD (optional)"
-            placeholderTextColor={colors.mutedForeground + "99"}
-            style={[styles.input, { backgroundColor: colors.background, borderColor: colors.border, color: colors.foreground }]}
-            autoCapitalize="none"
-            returnKeyType="done"
+          <DateTimeField
+            mode="date"
+            label="Due date (optional)"
+            placeholder="No due date"
+            value={dueDate || null}
+            onChange={(v) => setDueDate(v ?? "")}
+            clearable
+            testID="input-task-due"
           />
 
           <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>Priority</Text>
@@ -357,9 +357,7 @@ export default function TasksScreen() {
         ListHeaderComponent={
           <View style={{ marginBottom: 4 }}>
             <View style={styles.pageHeader}>
-              <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={8}>
-                <Feather name="arrow-left" size={22} color={colors.foreground} />
-              </Pressable>
+              <ScreenBackButton />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.pageTitle, { color: colors.foreground }]}>Tasks</Text>
                 <Text style={[styles.pageSub, { color: colors.mutedForeground }]}>

@@ -22,6 +22,7 @@ export const mediaResponses: RequestHandler = (req, res, next) => {
       if (path.startsWith("/people")) add("person", "photoAccessUrl", row.photoUrl);
       if (path.startsWith("/family-members")) add("family-member", "photoAccessUrl", row.photoUrl);
       if (path.startsWith("/story-answers")) add("story-answer", "audioAccessUrl", row.audioUrl);
+      if (path.startsWith("/legacy-letters")) add("legacy-letter", "mediaAccessUrl", row.mediaUrl);
       if (path.startsWith("/memory-collections")) {
         if (/\/items(?:\/|$)/.test(path)) {
           if (row.vaultItemId) row.mediaAccessUrl = mediaAccess({ resource: "collection-item", id: row.id }, viewer).url;

@@ -23,13 +23,22 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
+import { SignedAudio } from "@/components/signed-media";
 
 const TRIGGER_META: Record<string, { label: string; icon: React.ElementType; description: string; color: string }> = {
-  date:      { label: "On a Date",        icon: Calendar,   description: "Delivered on a specific date",          color: "text-primary  bg-primary/10  border-primary/30" },
-  milestone: { label: "At a Milestone",   icon: Milestone,  description: "Graduation, marriage, birth of a child", color: "text-accent   bg-accent/10   border-accent/30" },
-  if_gone:   { label: "If I'm Gone",      icon: Heart,      description: "Delivered if something happens to you",  color: "text-rose-400 bg-rose-400/10 border-rose-400/30" },
-  manual:    { label: "Manual Send",      icon: Send,       description: "You choose exactly when to send it",     color: "text-secondary bg-secondary/10 border-secondary/30" },
+  date:      { label: "On a Date",        icon: Calendar,   description: "Opens for you in 333 Lives on this date. It is not sent to anyone automatically — you share it yourself.", color: "text-primary  bg-primary/10  border-primary/30" },
+  milestone: { label: "At a Milestone",   icon: Milestone,  description: "Older letter mode. A note to yourself about the moment it's meant for — nothing is sent automatically.", color: "text-accent   bg-accent/10   border-accent/30" },
+  if_gone:   { label: "If I'm Gone",      icon: Heart,      description: "Older letter mode. Kept in your account only — 333 Lives does not detect passing or deliver letters.",  color: "text-rose-400 bg-rose-400/10 border-rose-400/30" },
+  manual:    { label: "When I Choose",    icon: Send,       description: "Stays with you until you decide to share it yourself. Nothing is sent automatically.",     color: "text-secondary bg-secondary/10 border-secondary/30" },
 };
+
+/** New letters may only use honest modes; legacy modes stay visible only on
+ *  letters that already use them. */
+export function triggerOptionsFor(current: string, isNew: boolean): string[] {
+  const base = ["manual", "date"];
+  if (!isNew && !base.includes(current) && current in TRIGGER_META) return [...base, current];
+  return base;
+}
 
 const STATUS_STYLE: Record<string, string> = {
   draft:     "text-muted-foreground bg-muted/30 border-border",
@@ -73,10 +82,22 @@ const PROMPT_CATEGORIES: { label: string; prompts: string[] }[] = [
   },
 ];
 
-const MEDIA_BASE = "/api/storage";
-function mediaSrc(path: string) {
-  return `${MEDIA_BASE}${path}`;
+type SavedVoice = { id: number; mediaUrl?: string | null; mediaAccessUrl?: string | null };
+export type LetterPlayback =
+  | { kind: "local"; url: string }
+  | { kind: "signed"; id: number; accessUrl: string | null }
+  | { kind: "none" };
+
+/** Voice playback source. An unsaved recording plays from its local blob URL;
+ *  a persisted one only via the owner-only signed "legacy-letter" resource.
+ *  Raw object paths are never used. */
+export function letterPlayback(localUrl: string | null, mediaUrl: string | null | undefined, saved: SavedVoice | null): LetterPlayback {
+  if (localUrl) return { kind: "local", url: localUrl };
+  if (saved && mediaUrl && saved.mediaUrl === mediaUrl) return { kind: "signed", id: saved.id, accessUrl: saved.mediaAccessUrl ?? null };
+  return { kind: "none" };
 }
+
+const VOICE_UNAVAILABLE = <p className="text-xs text-muted-foreground font-subheading">This recording can't be played right now. Try again in a moment.</p>;
 function formatDuration(totalSec: number) {
   const s = Math.max(0, Math.round(totalSec));
   const m = Math.floor(s / 60);
@@ -248,7 +269,7 @@ export default function LegacyLetters() {
   const drafts = letters.filter(l => l.status === "draft").length;
 
   if (view === "write") {
-    return <WriteView form={form} setForm={setForm} editingId={editingId} onSave={handleSave} onBack={goBack} isPending={createLetter.isPending || updateLetter.isPending || sealLetter.isPending} />;
+    return <WriteView saved={letters.find(l => l.id === editingId) ?? null} form={form} setForm={setForm} editingId={editingId} onSave={handleSave} onBack={goBack} isPending={createLetter.isPending || updateLetter.isPending || sealLetter.isPending} />;
   }
 
   if (view === "read" && readingLetter) {
@@ -307,7 +328,7 @@ export default function LegacyLetters() {
             key={f}
             onClick={() => setActiveFilter(f)}
             className={cn(
-              "px-4 py-1.5 rounded-full text-xs font-subheading border transition-all capitalize",
+              "px-4 py-1.5 min-h-11 rounded-full text-xs font-subheading border transition-all capitalize",
               activeFilter === f
                 ? "bg-primary/15 border-primary/50 text-primary"
                 : "bg-card border-border text-muted-foreground hover:text-foreground hover:border-primary/30"
@@ -426,14 +447,14 @@ function LetterCard({ letter, onRead, onEdit, onSeal, onUnseal }: {
             size="sm"
             variant="ghost"
             onClick={onEdit}
-            className="gap-1 text-muted-foreground hover:text-foreground text-xs h-7 px-2"
+            className="gap-1 text-muted-foreground hover:text-foreground text-xs min-h-11 px-3"
           >
             <Edit3 className="w-3 h-3" /> Edit
           </Button>
           <Button
             size="sm"
             onClick={onSeal}
-            className="gap-1 bg-accent/10 hover:bg-accent/20 text-accent border border-accent/30 text-xs h-7 px-3 font-subheading"
+            className="gap-1 bg-accent/10 hover:bg-accent/20 text-accent border border-accent/30 text-xs min-h-11 px-3 font-subheading"
           >
             <Lock className="w-3 h-3" /> Seal Letter
           </Button>
@@ -443,7 +464,8 @@ function LetterCard({ letter, onRead, onEdit, onSeal, onUnseal }: {
   );
 }
 
-function WriteView({ form, setForm, editingId, onSave, onBack, isPending }: {
+function WriteView({ form, setForm, editingId, onSave, onBack, isPending, saved }: {
+  saved: SavedVoice | null;
   form: FormState;
   setForm: React.Dispatch<React.SetStateAction<FormState>>;
   editingId: number | null;
@@ -462,7 +484,7 @@ function WriteView({ form, setForm, editingId, onSave, onBack, isPending }: {
   return (
     <div className="p-6 md:p-10 max-w-3xl mx-auto w-full space-y-8 animate-in fade-in duration-500">
       <header className="flex items-center gap-3 border-b border-border/50 pb-6">
-        <button onClick={onBack} className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-muted/50 transition-colors">
+        <button onClick={onBack} aria-label="Back to letters" data-testid="button-back-letters" className="min-w-11 min-h-11 flex items-center justify-center text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-muted/50 transition-colors">
           <X className="w-5 h-5" />
         </button>
         <div>
@@ -502,17 +524,19 @@ function WriteView({ form, setForm, editingId, onSave, onBack, isPending }: {
 
         {/* Trigger */}
         <section className="space-y-3">
-          <h2 className="text-sm font-subheading text-muted-foreground uppercase tracking-wider">When should they receive this?</h2>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {Object.entries(TRIGGER_META).map(([key, meta]) => {
+          <h2 className="text-sm font-subheading text-muted-foreground uppercase tracking-wider">When should this open?</h2>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {triggerOptionsFor(form.triggerType, editingId === null).map((key) => {
+              const meta = TRIGGER_META[key]!;
               const Icon = meta.icon;
               return (
                 <button
                   key={key}
                   type="button"
                   onClick={() => setForm(f => ({ ...f, triggerType: key as FormState["triggerType"] }))}
+                  aria-pressed={form.triggerType === key}
                   className={cn(
-                    "flex flex-col items-center gap-2 p-3 rounded-xl border text-center transition-all",
+                    "flex flex-col items-center gap-2 p-3 min-h-11 rounded-xl border text-center transition-all",
                     form.triggerType === key
                       ? cn("border-primary/50 bg-primary/10", meta.color)
                       : "border-border bg-card text-muted-foreground hover:border-primary/30 hover:text-foreground"
@@ -531,7 +555,7 @@ function WriteView({ form, setForm, editingId, onSave, onBack, isPending }: {
 
           {form.triggerType === "date" && (
             <div>
-              <label className="text-xs text-muted-foreground font-subheading mb-1 block">Delivery Date</label>
+              <label className="text-xs text-muted-foreground font-subheading mb-1 block">Opens on</label>
               <input
                 type="date"
                 value={form.triggerDate}
@@ -563,7 +587,7 @@ function WriteView({ form, setForm, editingId, onSave, onBack, isPending }: {
                 type="button"
                 onClick={() => setMode("text")}
                 className={cn(
-                  "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-subheading transition-all",
+                  "flex items-center gap-1.5 px-3 py-1.5 min-h-11 rounded-md text-xs font-subheading transition-all",
                   !isVoice ? "bg-primary/15 text-primary" : "text-muted-foreground hover:text-foreground"
                 )}
               >
@@ -573,7 +597,7 @@ function WriteView({ form, setForm, editingId, onSave, onBack, isPending }: {
                 type="button"
                 onClick={() => setMode("voice")}
                 className={cn(
-                  "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-subheading transition-all",
+                  "flex items-center gap-1.5 px-3 py-1.5 min-h-11 rounded-md text-xs font-subheading transition-all",
                   isVoice ? "bg-primary/15 text-primary" : "text-muted-foreground hover:text-foreground"
                 )}
               >
@@ -598,6 +622,7 @@ function WriteView({ form, setForm, editingId, onSave, onBack, isPending }: {
 
           {isVoice ? (
             <VoiceRecorder
+              saved={saved}
               mediaUrl={form.mediaUrl}
               mediaDurationSec={form.mediaDurationSec}
               onRecorded={(path, dur) => setForm(f => ({ ...f, mediaUrl: path, mediaDurationSec: dur }))}
@@ -657,7 +682,7 @@ function ReadView({ letter, onBack, onEdit, onSeal, onUnseal, onDelete, confirmD
   return (
     <div className="p-6 md:p-10 max-w-3xl mx-auto w-full space-y-8 animate-in fade-in duration-500">
       <header className="flex items-center justify-between border-b border-border/50 pb-6">
-        <button onClick={onBack} className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors font-subheading text-sm">
+        <button onClick={onBack} data-testid="button-back-read" className="min-h-11 flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors font-subheading text-sm">
           <X className="w-4 h-4" /> Close
         </button>
         <div className="flex items-center gap-2">
@@ -675,7 +700,7 @@ function ReadView({ letter, onBack, onEdit, onSeal, onUnseal, onDelete, confirmD
               <Lock className="w-3.5 h-3.5" /> Seal Letter
             </Button>
           )}
-          <button onClick={onDelete} className="p-2 text-muted-foreground hover:text-destructive transition-colors rounded-lg hover:bg-destructive/10">
+          <button onClick={onDelete} aria-label="Delete letter" className="min-w-11 min-h-11 flex items-center justify-center p-2 text-muted-foreground hover:text-destructive transition-colors rounded-lg hover:bg-destructive/10">
             <Trash2 className="w-4 h-4" />
           </button>
         </div>
@@ -722,7 +747,7 @@ function ReadView({ letter, onBack, onEdit, onSeal, onUnseal, onDelete, confirmD
               <AudioLines className="w-4 h-4 text-primary" />
               Voice message{letter.mediaDurationSec ? ` · ${formatDuration(letter.mediaDurationSec)}` : ""}
             </div>
-            <audio controls src={mediaSrc(letter.mediaUrl)} className="w-full" />
+            <SignedAudio controls accessUrl={letter.mediaAccessUrl ?? null} legacyPath={null} mediaRef={{ resource: "legacy-letter", id: letter.id }} fallback={VOICE_UNAVAILABLE} className="w-full" aria-label={`Voice message ${letter.title}`} />
           </div>
         ) : (
           <div className="prose prose-sm prose-invert max-w-none">
@@ -842,8 +867,9 @@ function PromptPicker({ value, onPick, onClear }: {
   );
 }
 
-function VoiceRecorder({ mediaUrl, mediaDurationSec, onRecorded, onCleared }: {
+function VoiceRecorder({ mediaUrl, mediaDurationSec, onRecorded, onCleared, saved }: {
   mediaUrl: string;
+  saved: SavedVoice | null;
   mediaDurationSec: number;
   onRecorded: (path: string, durationSec: number) => void;
   onCleared: () => void;
@@ -939,7 +965,7 @@ function VoiceRecorder({ mediaUrl, mediaDurationSec, onRecorded, onCleared }: {
     onCleared();
   }
 
-  const playbackSrc = localUrl ?? (mediaUrl ? mediaSrc(mediaUrl) : null);
+  const playback = letterPlayback(localUrl, mediaUrl, saved);
 
   return (
     <div className="rounded-2xl border border-border bg-card/60 p-6">
@@ -999,7 +1025,7 @@ function VoiceRecorder({ mediaUrl, mediaDurationSec, onRecorded, onCleared }: {
         </div>
       )}
 
-      {status === "ready" && playbackSrc && (
+      {status === "ready" && (playback.kind !== "none" || !!mediaUrl) && (
         <div className="space-y-4">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-xl bg-primary/10 border border-primary/30 text-primary shrink-0">
@@ -1013,7 +1039,11 @@ function VoiceRecorder({ mediaUrl, mediaDurationSec, onRecorded, onCleared }: {
               <RotateCcw className="w-3.5 h-3.5" /> Re-record
             </Button>
           </div>
-          <audio controls src={playbackSrc} className="w-full" />
+          {playback.kind === "local" ? (
+            <audio controls src={playback.url} className="w-full" aria-label="Recorded voice message" />
+          ) : playback.kind === "signed" ? (
+            <SignedAudio controls accessUrl={playback.accessUrl} legacyPath={null} mediaRef={{ resource: "legacy-letter", id: playback.id }} fallback={VOICE_UNAVAILABLE} className="w-full" aria-label="Recorded voice message" />
+          ) : VOICE_UNAVAILABLE}
         </div>
       )}
     </div>

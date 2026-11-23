@@ -5,22 +5,25 @@ import { eq } from "drizzle-orm";
 import { voiceMemosTable, peopleTable, familyMembersTable, memoryCollectionsTable, collectionItemsTable, storyAnswersTable, lifeEventsTable, pulsePostsTable, usersTable, vaultItemsTable } from "@workspace/db/schema";
 import { HttpError } from "./params";
 import { inCircle, hasFamilyAccess } from "./circle-access";
+import type { Request } from "express";
+import { messageDateReached } from "./date";
+import { messagesTable, legacyLettersTable } from "@workspace/db/schema";
 
 export const mediaReferenceSchema = z.object({
-  resource: z.enum(["memo", "person", "family-member", "collection", "collection-item", "story-answer", "life-event", "pulse-post", "avatar", "vault"]),
+  resource: z.enum(["memo", "person", "family-member", "collection", "collection-item", "story-answer", "life-event", "pulse-post", "avatar", "vault", "message", "legacy-letter"]),
   id: z.number().int().positive(), index: z.number().int().min(0).max(9).optional(),
 });
 export type MediaReference = z.infer<typeof mediaReferenceSchema>;
-const claimsSchema = mediaReferenceSchema.extend({ viewer: z.number().int().positive(), exp: z.number().int() });
+const claimsSchema = mediaReferenceSchema.extend({ viewer: z.number().int().positive(), exp: z.number().int(), unlockedMessage: z.literal(true).optional() });
 function signature(payload: string): Buffer {
   const secret = process.env.SESSION_SECRET;
   if (!secret) throw new HttpError(503, "Media playback is temporarily unavailable.");
   const key = createHmac("sha256", secret).update("333lives-media-capability-v1").digest();
   return createHmac("sha256", key).update(payload).digest();
 }
-export function mediaAccess(reference: MediaReference, viewer: number, now = Date.now()) {
+export function mediaAccess(reference: MediaReference, viewer: number, now = Date.now(), unlockedMessage = false) {
   const exp = Math.floor(now / 1000) + 3600;
-  const payload = Buffer.from(JSON.stringify({ ...reference, viewer, exp })).toString("base64url");
+  const payload = Buffer.from(JSON.stringify({ ...reference, viewer, exp, ...(reference.resource === "message" && unlockedMessage ? { unlockedMessage: true } : {}) })).toString("base64url");
   return { url: `/api/media/stream?token=${payload}.${signature(payload).toString("base64url")}`, expiresAt: new Date(exp * 1000).toISOString() };
 }
 export function readMediaToken(token: string, now = Date.now()) {
@@ -37,10 +40,27 @@ export function readMediaToken(token: string, now = Date.now()) {
   return claims.data;
 }
 export type ResolvedMedia = { path: string; owner: number; vaultId?: number; contentType?: string | null; size?: number };
-export async function resolveMedia(ref: MediaReference, viewer: number): Promise<ResolvedMedia> {
+export async function resolveMedia(ref: MediaReference, viewer: number, context?: { request?: Request; unlockedMessage?: boolean }): Promise<ResolvedMedia> {
   const absent = () => new HttpError(404, "Media not found");
   const own = (owner: number) => { if (owner !== viewer) throw new HttpError(403, "You do not have access to this media."); };
   switch (ref.resource) {
+    case "legacy-letter": {
+      const [r] = await db.select().from(legacyLettersTable).where(eq(legacyLettersTable.id, ref.id));
+      if (!r?.mediaUrl) throw absent();
+      own(r.userId);
+      return { path: r.mediaUrl, owner: r.userId };
+    }
+    case "message": {
+      const [r] = await db.select().from(messagesTable).where(eq(messagesTable.id, ref.id));
+      if (!r?.audioUrl) throw absent();
+      own(r.userId);
+      // Only a server-signed capability, or a date-reached non-passcode request,
+      // may read a recording. A client cannot submit this capability flag.
+      if (!context?.unlockedMessage && !(!r.passcodeHash && context?.request && messageDateReached(new Date(r.unlockDate), context.request))) {
+        throw new HttpError(403, "Unlock this message before playing its recording.");
+      }
+      return { path: r.audioUrl, owner: r.userId };
+    }
     case "memo": {
       const [r] = await db.select().from(voiceMemosTable).where(eq(voiceMemosTable.id, ref.id));
       if (!r) throw absent(); own(r.userId); return { path: r.objectPath, owner: r.userId };

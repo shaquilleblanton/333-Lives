@@ -5,10 +5,11 @@ import {
   useUpdateWorkout,
   useDeleteWorkout,
   getGetWorkoutsQueryKey,
+  localDay,
+  parseLocalDay,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
-import { router } from "expo-router";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
@@ -26,34 +27,36 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
+import { DateTimeField } from "@/components/DateTimeField";
+import { ScreenBackButton } from "@/components/ScreenBackButton";
 
 const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
 const WEB_BOTTOM_INSET = Platform.OS === "web" ? 100 : 0;
 
 type WorkoutFocus = "strength" | "cardio" | "mobility" | "hiit" | "recovery" | "mixed";
 
-const FOCUS_OPTIONS: { value: WorkoutFocus; label: string; emoji: string; color: string }[] = [
-  { value: "strength", label: "Strength", emoji: "🏋️", color: "#8b5cf6" },
-  { value: "cardio",   label: "Cardio",   emoji: "🏃", color: "#f43f5e" },
-  { value: "mobility", label: "Mobility", emoji: "🧘", color: "#06b6d4" },
-  { value: "hiit",     label: "HIIT",     emoji: "⚡", color: "#f59e0b" },
-  { value: "recovery", label: "Recovery", emoji: "🌿", color: "#10b981" },
-  { value: "mixed",    label: "Mixed",    emoji: "🔥", color: "#8b5cf6" },
+const FOCUS_OPTIONS: { value: WorkoutFocus; label: string; icon: React.ComponentProps<typeof Feather>["name"]; color: string }[] = [
+  { value: "strength", label: "Strength", icon: "anchor", color: "#8b5cf6" },
+  { value: "cardio",   label: "Cardio",   icon: "activity", color: "#f43f5e" },
+  { value: "mobility", label: "Mobility", icon: "wind", color: "#06b6d4" },
+  { value: "hiit",     label: "HIIT",     icon: "zap", color: "#f59e0b" },
+  { value: "recovery", label: "Recovery", icon: "feather", color: "#10b981" },
+  { value: "mixed",    label: "Mixed",    icon: "layers", color: "#8b5cf6" },
 ];
 
 function getFocusColor(focus: string): string {
   return FOCUS_OPTIONS.find((f) => f.value === focus)?.color ?? "#8b5cf6";
 }
-function getFocusEmoji(focus: string): string {
-  return FOCUS_OPTIONS.find((f) => f.value === focus)?.emoji ?? "🏋️";
+function getFocusIcon(focus: string): React.ComponentProps<typeof Feather>["name"] {
+  return FOCUS_OPTIONS.find((f) => f.value === focus)?.icon ?? "anchor";
 }
 
 function toDateStr(d: Date): string {
-  return d.toISOString().split("T")[0];
+  return localDay(d);
 }
 
 function formatDate(dateStr: string): string {
-  const d = new Date(dateStr + "T00:00:00");
+  const d = parseLocalDay(dateStr.slice(0, 10)) ?? new Date(dateStr);
   return d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 }
 
@@ -108,6 +111,15 @@ function CreateSessionSheet({
         returnKeyType="done"
       />
 
+      <Text style={s.sheetLabel}>Date</Text>
+      <DateTimeField
+        mode="date"
+        label="Session date"
+        value={date}
+        onChange={(v) => { if (v) setDate(v); }}
+        testID="input-workout-date"
+      />
+
       <Text style={s.sheetLabel}>Focus</Text>
       <View style={s.focusGrid}>
         {FOCUS_OPTIONS.map((opt) => {
@@ -125,7 +137,7 @@ function CreateSessionSheet({
                 },
               ]}
             >
-              <Text style={{ fontSize: 16 }}>{opt.emoji}</Text>
+              <Feather name={opt.icon} size={16} color={active ? opt.color : colors.mutedForeground} />
               <Text
                 style={[
                   s.focusChipLabel,
@@ -231,7 +243,7 @@ function SessionCard({
           {session.title}
         </Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3 }}>
-          <Text style={{ fontSize: 13 }}>{getFocusEmoji(session.focus)}</Text>
+          <Feather name={getFocusIcon(session.focus)} size={13} color={getFocusColor(session.focus)} />
           <Text style={s.sessionMeta}>
             {FOCUS_OPTIONS.find((f) => f.value === session.focus)?.label ?? session.focus} ·{" "}
             {formatDate(session.date)}
@@ -292,7 +304,7 @@ export default function WorkoutsScreen() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     updateWorkout.mutate(
       { id: session.id, data: { status: newStatus } },
-      { onSuccess: () => qc.invalidateQueries({ queryKey: getGetWorkoutsQueryKey() }) }
+      { onSuccess: () => qc.invalidateQueries({ queryKey: getGetWorkoutsQueryKey() }), onError: () => Alert.alert("Couldn't update session", "Please try again.") }
     );
   }
 
@@ -311,6 +323,7 @@ export default function WorkoutsScreen() {
               {
                 onSuccess: () =>
                   qc.invalidateQueries({ queryKey: getGetWorkoutsQueryKey() }),
+                onError: () => Alert.alert("Couldn't delete session", "Please try again."),
               }
             ),
         },
@@ -325,13 +338,7 @@ export default function WorkoutsScreen() {
     <View style={[s.container, { backgroundColor: colors.background }]}>
       {/* Header */}
       <View style={[s.header, { paddingTop: insets.top + WEB_TOP_INSET + 16 }]}>
-        <Pressable
-          onPress={() => router.back()}
-          hitSlop={12}
-          style={({ pressed }) => [{ opacity: pressed ? 0.6 : 1, padding: 4 }]}
-        >
-          <Feather name="arrow-left" size={22} color={colors.foreground} />
-        </Pressable>
+        <ScreenBackButton />
         <View style={{ flex: 1, marginLeft: 12 }}>
           <Text style={s.title}>Workouts</Text>
           <Text style={s.subtitle}>Train with intention</Text>
@@ -378,7 +385,7 @@ export default function WorkoutsScreen() {
         </View>
       ) : isError ? (
         <View style={s.centered}>
-          <Text style={s.errorIcon}>⚠️</Text>
+          <Feather name="alert-triangle" size={32} color={colors.mutedForeground} style={{ marginBottom: 8 }} />
           <Text style={s.errorTitle}>Couldn't load workouts</Text>
           <Pressable
             onPress={() => refetch()}
@@ -389,7 +396,7 @@ export default function WorkoutsScreen() {
         </View>
       ) : sessions.length === 0 ? (
         <View style={s.centered}>
-          <Text style={{ fontSize: 48, marginBottom: 16 }}>💪</Text>
+          <Feather name="activity" size={44} color={colors.primary} style={{ marginBottom: 16 }} />
           <Text style={s.emptyTitle}>No sessions yet</Text>
           <Text style={s.emptyBody}>
             Plan your first workout session to get started. Consistency is everything.
@@ -405,10 +412,10 @@ export default function WorkoutsScreen() {
         <FlatList
           data={[
             ...upcoming.sort(
-              (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
+              (a, b) => a.date.localeCompare(b.date)
             ),
             ...completed.sort(
-              (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+              (a, b) => b.date.localeCompare(a.date)
             ),
           ]}
           keyExtractor={(item) => String(item.id)}

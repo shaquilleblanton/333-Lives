@@ -13,7 +13,7 @@ const DEFAULT_JSON_ACCEPT = "application/json, application/problem+json";
 const TIMEZONE_HEADER = "x-timezone";
 
 /**
- * The client's IANA timezone (e.g. "America/New_York"), resolved once.
+ * The client's current IANA timezone (e.g. "America/New_York").
  * Sent with every request so the API can compute the user's local "today"
  * instead of relying on the server's UTC clock.
  */
@@ -24,8 +24,6 @@ function resolveTimezone(): string | null {
     return null;
   }
 }
-
-const _timezone = resolveTimezone();
 
 // ---------------------------------------------------------------------------
 // Module-level configuration
@@ -371,8 +369,9 @@ export async function customFetch<T = unknown>(
 
   // Advertise the client's local timezone so the API can key day-scoped
   // data (intentions, habits, gratitude, …) off the user's local "today".
-  if (_timezone && !headers.has(TIMEZONE_HEADER)) {
-    headers.set(TIMEZONE_HEADER, _timezone);
+  const timezone = resolveTimezone();
+  if (timezone && !headers.has(TIMEZONE_HEADER)) {
+    headers.set(TIMEZONE_HEADER, timezone);
   }
 
   // Attach bearer token when an auth getter is configured and no

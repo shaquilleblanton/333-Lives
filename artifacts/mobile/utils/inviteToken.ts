@@ -47,3 +47,7 @@ export async function takePendingInvite(): Promise<string | null> {
   if (t) await AsyncStorage.removeItem(PENDING_INVITE_KEY).catch(() => undefined);
   return t;
 }
+/** Reading during authentication must not consume an invite before acceptance. */
+export async function readPendingInvite(): Promise<string | null> {
+  return AsyncStorage.getItem(PENDING_INVITE_KEY).catch(() => null);
+}

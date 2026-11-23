@@ -1,9 +1,10 @@
 import { useState, useEffect } from "react";
 import { useSearch, useLocation } from "wouter";
-import { useGetMessages, useCreateMessage, useUnlockMessage, getGetMessagesQueryKey } from "@workspace/api-client-react";
+import { useGetMessages, useCreateMessage, useUnlockMessage, useDeleteMessage, getGetMessagesQueryKey, parseLocalDay } from "@workspace/api-client-react";
+import { ConfirmDelete } from "@/components/confirm-delete";
 import type { UnlockedMessage, Message } from "@workspace/api-client-react";
 import { format } from "date-fns";
-import { Lock, Unlock, KeyRound, FileText, Mic, Video, Plus, Loader2 } from "lucide-react";
+import { Lock, Unlock, KeyRound, FileText, Mic, Video, Plus, Loader2, Trash2 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { ErrorRetryView } from "@/components/ui/error-retry-view";
@@ -13,6 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { literalDate } from "@/lib/media";
+import { SignedAudio, SignedVideo } from "@/components/signed-media";
 
 export default function Future() {
   const { data: messages, isLoading, isError, refetch } = useGetMessages();
@@ -75,13 +77,33 @@ export default function Future() {
   );
 }
 
+/** Signed playback URL for a message: the unlock response wins (passcode
+ *  messages), otherwise the list's capability. Raw object paths are never used. */
+export function messageAccessUrl(
+  msg: Pick<Message, "audioAccessUrl">,
+  revealed: Pick<UnlockedMessage, "audioAccessUrl"> | null,
+): string | null {
+  return revealed?.audioAccessUrl ?? msg.audioAccessUrl ?? null;
+}
+
 function MessageCard({ msg }: { msg: Message }) {
   const { toast } = useToast();
   const unlockMessage = useUnlockMessage();
   const [passcode, setPasscode] = useState("");
   const [revealed, setRevealed] = useState<UnlockedMessage | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const deleteMessage = useDeleteMessage();
+  const queryClient = useQueryClient();
 
-  const unlockDate = new Date(msg.unlockDate);
+  const unlockDate = parseLocalDay(msg.unlockDate.slice(0, 10)) ?? new Date(msg.unlockDate);
+  const accessUrl = messageAccessUrl(msg, revealed);
+
+  const handleDelete = () => {
+    deleteMessage.mutate({ id: msg.id }, {
+      onSuccess: () => { queryClient.invalidateQueries({ queryKey: getGetMessagesQueryKey() }); setConfirming(false); },
+      onError: () => toast({ variant: "destructive", title: "Couldn't delete", description: "Please try again." }),
+    });
+  };
   const dateReached = msg.dateReached;
   const requiresPasscode = msg.requiresPasscode && !revealed;
   const isOpen = msg.isUnlocked || !!revealed;
@@ -133,12 +155,33 @@ function MessageCard({ msg }: { msg: Message }) {
             {msg.type === 'video' && <Video className="w-3.5 h-3.5 text-muted-foreground" />}
             <span className="text-xs text-muted-foreground capitalize">{msg.type}</span>
           </div>
+          <button onClick={() => setConfirming(true)} aria-label={`Delete message ${msg.title}`} data-testid={`button-delete-message-${msg.id}`}
+            className="min-w-11 min-h-11 -my-2 rounded-full flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors">
+            <Trash2 className="w-4 h-4" />
+          </button>
         </div>
 
         {isOpen ? (
-          <p className="text-sm text-foreground/80 leading-relaxed line-clamp-3">
-            {displayContent || "Audio/Video content"}
-          </p>
+          <div className="space-y-3">
+            {displayContent && (
+              <p className="text-sm text-foreground/80 leading-relaxed whitespace-pre-wrap">{displayContent}</p>
+            )}
+            {msg.type !== "text" && (() => {
+              const unavailable = (
+                <p className="text-xs text-muted-foreground" data-testid={`text-media-unavailable-${msg.id}`}>
+                  {msg.requiresPasscode
+                    ? `This ${msg.type} recording needs the passcode again to play. Refresh and unlock it once more.`
+                    : `This ${msg.type} recording isn't available right now.`}
+                </p>
+              );
+              if (!accessUrl) return unavailable;
+              // Signed capability only — never a raw object path.
+              const ref = { resource: "message" as const, id: msg.id };
+              return msg.type === "video"
+                ? <SignedVideo controls preload="none" accessUrl={accessUrl} legacyPath={null} mediaRef={ref} fallback={unavailable} className="w-full rounded-lg" aria-label={`Video message ${msg.title}`} />
+                : <SignedAudio controls preload="none" accessUrl={accessUrl} legacyPath={null} mediaRef={ref} fallback={unavailable} className="w-full" aria-label={`Audio message ${msg.title}`} />;
+            })()}
+          </div>
         ) : requiresPasscode ? (
           <form onSubmit={handleUnlock} className="flex flex-col sm:flex-row gap-2">
             <Input
@@ -163,6 +206,9 @@ function MessageCard({ msg }: { msg: Message }) {
           </div>
         )}
       </div>
+      <ConfirmDelete open={confirming} onOpenChange={setConfirming}
+        title="Delete this message?" description={`"${msg.title}" will be permanently deleted, sealed or not. This can't be undone.`}
+        onConfirm={handleDelete} pending={deleteMessage.isPending} />
     </div>
   );
 }

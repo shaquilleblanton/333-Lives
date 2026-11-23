@@ -1,12 +1,11 @@
-import { useSignIn, useSSO } from "@clerk/expo";
+import { useSSO } from "@clerk/expo";
 import * as AuthSession from "expo-auth-session";
-import { type Href, Link, useRouter } from "expo-router";
+import { Link, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   StyleSheet,
@@ -19,6 +18,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
+import { useSignInSteps } from "@/hooks/useSignInSteps";
+import { SignInChallenge } from "@/components/SignInChallenge";
+import { navigateAfterAuth } from "@/utils/authNavigation";
+import { clearPendingSignup, setPendingSignup } from "@/utils/pendingSignup";
 
 // Preloads the browser on Android to reduce authentication load time.
 export const useWarmUpBrowser = () => {
@@ -36,7 +39,6 @@ WebBrowser.maybeCompleteAuthSession();
 
 export default function SignInScreen() {
   useWarmUpBrowser();
-  const { signIn, errors, fetchStatus } = useSignIn();
   const { startSSOFlow } = useSSO();
   const router = useRouter();
   const colors = useColors();
@@ -46,56 +48,67 @@ export default function SignInScreen() {
   const [password, setPassword] = useState("");
   const [ssoError, setSsoError] = useState<string | null>(null);
   const [ssoLoading, setSsoLoading] = useState(false);
-  const [ageAffirmed, setAgeAffirmed] = useState(false);
+  const flow = useSignInSteps(async ({ session, decorateUrl }) => {
+    if (session?.currentTask) {
+      setSsoError("Your account needs another security step. Please restart sign-in or contact support.");
+      return;
+    }
+    await navigateAfterAuth(router, decorateUrl);
+  });
+  const { errors } = flow;
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (resumed.current) return;
+    resumed.current = true;
+    if (["needs_second_factor", "needs_client_trust", "needs_new_password", "needs_protect_check"].includes(flow.signIn.status ?? "")) void flow.advance();
+  }, [flow]);
 
   const handleSubmit = async () => {
-    const { error } = await signIn.password({ emailAddress, password });
-    if (error) return;
-
-    if (signIn.status === "complete") {
-      await signIn.finalize({
-        navigate: ({ session, decorateUrl }) => {
-          if (session?.currentTask) return;
-          const url = decorateUrl("/");
-          if (url.startsWith("http")) {
-            window.location.href = url;
-          } else {
-            router.push(url as Href);
-          }
-        },
-      });
-    }
+    await flow.password(emailAddress, password);
   };
 
   const handleGoogle = useCallback(async () => {
-    if (!ageAffirmed || ssoLoading) return;
+    if (ssoLoading || flow.busy) return;
+    clearPendingSignup();
     setSsoLoading(true);
     setSsoError(null);
     try {
-      const { createdSessionId, setActive } = await startSSOFlow({
+      const result = await startSSOFlow({
         strategy: "oauth_google",
         redirectUrl: AuthSession.makeRedirectUri(),
       });
+      const { createdSessionId, setActive } = result;
+      if (createdSessionId && result.signIn?.firstFactorVerification?.status === "transferable") {
+        setPendingSignup(result);
+        router.replace("/(auth)/sign-up");
+        return;
+      }
       if (createdSessionId) {
         setActive!({
           session: createdSessionId,
           navigate: async ({ session, decorateUrl }) => {
-            if (session?.currentTask) return;
-            router.push(decorateUrl("/") as Href);
+            if (session?.currentTask) { setSsoError("Your account needs another security step. Please restart sign-in or contact support."); return; }
+            await navigateAfterAuth(router, decorateUrl);
           },
         });
+      } else if (result.authSessionResult?.type === "cancel" || result.authSessionResult?.type === "dismiss") {
+        setSsoError("Google sign-in was cancelled.");
+      } else if (result.signUp?.status === "missing_requirements") {
+        router.replace("/(auth)/sign-up");
+      } else {
+        await flow.advance();
       }
     } catch {
       setSsoError("Google sign-in didn't complete. Please try again.");
     } finally {
       setSsoLoading(false);
     }
-  }, [startSSOFlow, router, ssoLoading, ageAffirmed]);
+  }, [startSSOFlow, router, ssoLoading, flow]);
 
-  const busy = fetchStatus === "fetching";
+  const busy = flow.busy || ssoLoading;
+  if (flow.stage !== "credentials") return <SignInChallenge flow={flow} email={emailAddress} onEmail={setEmailAddress} />;
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
     <KeyboardAwareScrollViewCompat
       style={{ flex: 1, backgroundColor: colors.background }}
       contentContainerStyle={[
@@ -114,36 +127,17 @@ export default function SignInScreen() {
       </Text>
 
       <Pressable
-        testID="google-age-affirmation"
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: ageAffirmed }}
-        style={[styles.ageGate, { backgroundColor: colors.card, borderColor: colors.border }]}
-        onPress={() => setAgeAffirmed((affirmed) => !affirmed)}
-      >
-        <View
-          style={[
-            styles.checkbox,
-            { borderColor: ageAffirmed ? colors.primary : colors.mutedForeground },
-            ageAffirmed && { backgroundColor: colors.primary },
-          ]}
-        >
-          {ageAffirmed && <Text style={[styles.checkmark, { color: colors.primaryForeground }]}>✓</Text>}
-        </View>
-        <Text style={[styles.ageText, { color: colors.foreground }]}>
-          Before continuing with Google, I confirm I am at least 13 years old, or at least 16 if I live in the European Economic Area (EEA).
-        </Text>
-      </Pressable>
-
-      <Pressable
         testID="signin-google"
+        accessibilityRole="button"
+        accessibilityLabel="Continue with Google"
         style={({ pressed }) => [
           styles.ssoButton,
           { backgroundColor: colors.card, borderColor: colors.border },
-          (ssoLoading || !ageAffirmed) && styles.buttonDisabled,
+          ssoLoading && styles.buttonDisabled,
           pressed && styles.pressed,
         ]}
         onPress={handleGoogle}
-        disabled={ssoLoading || busy || !ageAffirmed}
+        disabled={ssoLoading || busy}
       >
         {ssoLoading ? (
           <ActivityIndicator color={colors.foreground} size="small" />
@@ -168,6 +162,8 @@ export default function SignInScreen() {
           { backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground },
         ]}
         autoCapitalize="none"
+        accessibilityLabel="Email address"
+        autoComplete="email"
         value={emailAddress}
         placeholder="you@example.com"
         placeholderTextColor={colors.mutedForeground}
@@ -187,6 +183,8 @@ export default function SignInScreen() {
           { backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground },
         ]}
         value={password}
+        accessibilityLabel="Password"
+        autoComplete="current-password"
         placeholder="Your password"
         placeholderTextColor={colors.mutedForeground}
         secureTextEntry
@@ -200,9 +198,16 @@ export default function SignInScreen() {
       {errors.global && errors.global.length > 0 && (
         <Text style={[styles.error, { color: colors.destructive }]}>{errors.global[0].message}</Text>
       )}
+      {flow.message && <Text accessibilityRole="alert" style={[styles.error, { color: colors.destructive }]}>{flow.message}</Text>}
+      <Pressable accessibilityRole="button" accessibilityLabel="Forgot password" testID="signin-forgot-password"
+        disabled={busy} onPress={flow.forgot} style={styles.linkRow}>
+        <Text style={[styles.link, { color: colors.primary }]}>Forgot password?</Text>
+      </Pressable>
 
       <Pressable
         testID="signin-email-submit"
+        accessibilityRole="button"
+        accessibilityLabel="Sign in"
         style={({ pressed }) => [
           styles.button,
           { backgroundColor: colors.primary },
@@ -218,17 +223,22 @@ export default function SignInScreen() {
           <Text style={[styles.buttonText, { color: colors.primaryForeground }]}>Sign in</Text>
         )}
       </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Email me a sign-in code" disabled={busy || !emailAddress.trim()}
+        testID="signin-email-code" onPress={() => { void flow.emailCode(emailAddress); }} style={styles.linkRow}>
+        <Text style={[styles.link, { color: colors.primary }]}>Email me a sign-in code</Text>
+      </Pressable>
 
       <View style={styles.linkRow}>
         <Text style={[styles.linkLabel, { color: colors.mutedForeground }]}>
           New to 333 Lives?{" "}
         </Text>
-        <Link href="/(auth)/sign-up">
-          <Text style={[styles.link, { color: colors.primary }]}>Create an account</Text>
+        <Link href="/(auth)/sign-up" asChild>
+          <Pressable accessibilityRole="link" accessibilityLabel="Create an account" style={{ minHeight: 44, justifyContent: "center" }}>
+            <Text style={[styles.link, { color: colors.primary }]}>Create an account</Text>
+          </Pressable>
         </Link>
       </View>
     </KeyboardAwareScrollViewCompat>
-    </KeyboardAvoidingView>
   );
 }
 
@@ -279,7 +289,7 @@ const styles = StyleSheet.create({
   buttonDisabled: { opacity: 0.5 },
   buttonText: { fontFamily: fonts.subSemibold, fontSize: 16 },
   pressed: { opacity: 0.85 },
-  linkRow: { flexDirection: "row", justifyContent: "center", marginTop: 26 },
+  linkRow: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", marginTop: 26 },
   linkLabel: { fontFamily: fonts.body, fontSize: 14 },
   link: { fontFamily: fonts.bodySemibold, fontSize: 14 },
 });

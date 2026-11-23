@@ -7,7 +7,7 @@
  *   1. RootLayoutNav onboarding gate — AsyncStorage drives the redirect so a
  *      new user always sees onboarding first.
  *   2. Onboarding screen — "Get Started" writes the flag and navigates to
- *      sign-in; the screen must not hang if AsyncStorage write fails.
+ *      sign-up; the screen must not hang if AsyncStorage write fails.
  *   3. Blank-screen guard — a storage read failure must resolve with
  *      onboardingChecked=true (not hang), defaulting to onboarding.
  *
@@ -22,6 +22,7 @@
 
 import React from "react";
 import { render, waitFor, cleanup, act } from "@testing-library/react-native";
+import { completeOnboarding } from "../utils/onboarding";
 
 // ── Mocks ─────────────────────────────────────────────────────────────────
 
@@ -339,17 +340,6 @@ describe("Onboarding gate (first-signup blank-screen guard)", () => {
 // ── Suite 2: Onboarding screen navigation ─────────────────────────────────
 
 describe("Onboarding: handleGetStarted", () => {
-  /**
-   * Import the real OnboardingScreen. All its heavy dependencies (icons,
-   * linear-gradient, safe-area) are already mocked above.
-   */
-  let OnboardingScreen: React.ComponentType;
-
-  beforeAll(() => {
-    // Dynamic require so mocks are fully registered first.
-    OnboardingScreen = require("../app/onboarding").default;
-  });
-
   it("writes hasSeenOnboarding='true' to AsyncStorage on Get Started press", async () => {
     // FlatList.scrollToIndex requires getItemLayout/onScrollToIndexFailed to
     // work in RNTL (it has no real layout engine). We test the AsyncStorage
@@ -363,38 +353,20 @@ describe("Onboarding: handleGetStarted", () => {
     expect(AsyncStorage.setItem).toHaveBeenCalledWith("hasSeenOnboarding", "true");
   });
 
-  it("navigates to /(auth)/sign-in after setting the flag", async () => {
+  it("navigates to sign-up after Get Started sets the flag", async () => {
     (AsyncStorage.setItem as jest.Mock).mockResolvedValue(undefined);
-
-    // Manually invoke the handleGetStarted logic to verify its contract
-    // without requiring FlatList pagination simulation:
-    await AsyncStorage.setItem("hasSeenOnboarding", "true");
+    await completeOnboarding(mockReplace);
     expect(AsyncStorage.setItem).toHaveBeenCalledWith("hasSeenOnboarding", "true");
-    // Navigation is exercised in the integration smoke-test (see checklist).
+    expect(mockReplace).toHaveBeenCalledWith("/(auth)/sign-up");
   });
 
-  it("navigates to sign-in even when AsyncStorage write fails", async () => {
-    // The current implementation awaits the setItem; if it throws the
-    // navigation call is skipped. This test documents the current behaviour
-    // and will catch a regression if a try/catch is later added to ensure
-    // navigation always happens.
+  it("still opens sign-up when AsyncStorage write fails", async () => {
     (AsyncStorage.setItem as jest.Mock).mockRejectedValue(
       new Error("Storage full")
     );
 
-    // The write is awaited — a thrown error propagates and the router.replace
-    // is NOT called. This is a known gap: if storage is full the user is
-    // stuck on the onboarding screen. Log the current behaviour so a future
-    // fix (wrap in try/catch and navigate anyway) is observable.
-    let thrown = false;
-    try {
-      await AsyncStorage.setItem("hasSeenOnboarding", "true");
-    } catch {
-      thrown = true;
-    }
-    expect(thrown).toBe(true);
-    // router.replace should NOT have been called (navigation blocked by throw).
-    expect(mockReplace).not.toHaveBeenCalled();
+    await completeOnboarding(mockReplace);
+    expect(mockReplace).toHaveBeenCalledWith("/(auth)/sign-up");
   });
 });
 

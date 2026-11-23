@@ -10,6 +10,8 @@ import {
   useDeleteWorkoutBlock,
   useReorderWorkoutBlocks,
   getGetWorkoutsQueryKey,
+  localDay,
+  parseLocalDay,
 } from "@workspace/api-client-react";
 import type { WorkoutSession, WorkoutBlock } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -26,7 +28,7 @@ import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import {
   format, addDays, startOfWeek, endOfWeek, startOfMonth, endOfMonth,
-  eachDayOfInterval, isSameDay, isSameMonth, parseISO,
+  eachDayOfInterval, isSameDay, isSameMonth,
 } from "date-fns";
 
 type ViewMode = "day" | "week" | "month";
@@ -63,7 +65,18 @@ function sessionDuration(s: WorkoutSession): number {
 }
 
 function toISODate(d: Date): string {
-  return format(d, "yyyy-MM-dd");
+  return localDay(d);
+}
+
+/** Session dates are calendar days; never let a UTC timestamp shift them. */
+export function sessionDay(value: string): Date {
+  return parseLocalDay(value.slice(0, 10)) ?? new Date(value);
+}
+
+/** Default day for "Plan a Session": the viewed day when it is today or later
+ *  (so future planning keeps the chosen day), otherwise today. */
+export function defaultPlanDay(anchor: Date, today = new Date()): Date {
+  return localDay(anchor) >= localDay(today) ? anchor : today;
 }
 
 export default function Workouts() {
@@ -140,7 +153,7 @@ export default function Workouts() {
           </p>
         </div>
         <Button
-          onClick={() => setCreating({ date: toISODate(viewMode === "day" ? anchor : new Date()) })}
+          onClick={() => setCreating({ date: toISODate(viewMode === "day" ? anchor : defaultPlanDay(anchor)) })}
           className="bg-primary hover:bg-primary/90 text-primary-foreground font-subheading gap-2 shrink-0"
         >
           <Plus className="w-4 h-4" /> Plan a Session
@@ -268,7 +281,7 @@ function DayView({ date, sessions, onOpen, onCreate, onToggle }: {
   onCreate: () => void;
   onToggle: (s: WorkoutSession) => void;
 }) {
-  const daySessions = sessions.filter(s => isSameDay(parseISO(s.date), date));
+  const daySessions = sessions.filter(s => isSameDay(sessionDay(s.date), date));
   if (daySessions.length === 0) return <EmptyState onCreate={onCreate} />;
   return (
     <div className="space-y-3">
@@ -295,7 +308,7 @@ function WeekView({ range, sessions, onOpen, onCreate }: {
   return (
     <div className="grid grid-cols-1 md:grid-cols-7 gap-3">
       {days.map(day => {
-        const daySessions = sessions.filter(s => isSameDay(parseISO(s.date), day));
+        const daySessions = sessions.filter(s => isSameDay(sessionDay(s.date), day));
         const isToday = isSameDay(day, new Date());
         return (
           <div key={day.toISOString()} className={cn("bg-card border rounded-xl p-3 min-h-[140px] flex flex-col", isToday ? "border-primary/40" : "border-border")}>
@@ -362,7 +375,7 @@ function MonthGrid({ anchor, sessions, onPickDay, onCreate }: {
       </div>
       <div className="grid grid-cols-7 gap-2">
         {days.map(day => {
-          const daySessions = sessions.filter(s => isSameDay(parseISO(s.date), day));
+          const daySessions = sessions.filter(s => isSameDay(sessionDay(s.date), day));
           const inMonth = isSameMonth(day, anchor);
           const isToday = isSameDay(day, new Date());
           return (
@@ -435,7 +448,7 @@ function SessionCard({ session, onOpen, onToggle, expanded }: {
               <Clock className="w-3 h-3" /> {fmtDuration(sessionDuration(session))}
             </span>
             <span className="flex items-center gap-1 text-xs text-muted-foreground font-subheading">
-              <CalendarDays className="w-3 h-3" /> {format(parseISO(session.date), "MMM d")}
+              <CalendarDays className="w-3 h-3" /> {format(sessionDay(session.date), "MMM d")}
             </span>
           </div>
 
@@ -593,7 +606,7 @@ function SessionDetailModal({ session, onClose, onInvalidate, onToggle, onDelete
   return (
     <ModalShell onClose={onClose} wide
       title={session.title}
-      subtitle={`${meta.label} · ${format(parseISO(session.date), "EEEE, MMM d")} · ${fmtDuration(sessionDuration(session))}`}
+      subtitle={`${meta.label} · ${format(sessionDay(session.date), "EEEE, MMM d")} · ${fmtDuration(sessionDuration(session))}`}
     >
       <div className="space-y-5">
         {/* Actions */}
@@ -827,7 +840,7 @@ function ModalShell({ children, title, subtitle, onClose, wide }: {
             <h2 className="text-xl font-serif text-foreground truncate">{title}</h2>
             {subtitle && <p className="text-xs text-muted-foreground font-subheading mt-0.5">{subtitle}</p>}
           </div>
-          <button onClick={onClose} className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-muted/50 transition-colors shrink-0">
+          <button onClick={onClose} aria-label="Close" className="min-w-11 min-h-11 flex items-center justify-center text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-muted/50 transition-colors shrink-0">
             <X className="w-5 h-5" />
           </button>
         </div>

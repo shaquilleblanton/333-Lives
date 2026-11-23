@@ -3,17 +3,21 @@ import {
   useGetMessages,
   useCreateMessage,
   useUnlockMessage,
+  useDeleteMessage,
   getGetMessagesQueryKey,
+  localDay,
+  parseLocalDay,
+  shiftLocalDay,
 } from "@workspace/api-client-react";
 import type { Message, UnlockedMessage } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { router } from "expo-router";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   FlatList,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -27,22 +31,79 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ErrorRetryView } from "@/components/ErrorRetryView";
 import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
-import { literalDate } from "@/utils/media";
+import { ScreenBackButton } from "@/components/ScreenBackButton";
+import { DateTimeField } from "@/components/DateTimeField";
+import { SignedAudioButton } from "@/components/SignedAudioButton";
+import { signedMedia } from "@/utils/signedMedia";
 
 const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
 const WEB_BOTTOM_INSET = Platform.OS === "web" ? 100 : 0;
 
-function MessageCard({ msg }: { msg: Message }) {
+/** Unlock dates are calendar days stored as UTC midnight; read the literal day. */
+export function unlockDayLabel(value: string): string {
+  const d = parseLocalDay(value.slice(0, 10));
+  return d ? d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "Date unknown";
+}
+
+/**
+ * Older recorded messages. Playback only ever uses the server's signed URL
+ * (issued after unlock, ~1h). No raw storage fallback. If a re-mint is refused
+ * (passcode messages must be unlocked again), onRelock asks the user to re-enter it.
+ */
+export function MessageMedia({ msg, accessUrl, onRelock }: { msg: Pick<Message, "id" | "type" | "title">; accessUrl: string | null | undefined; onRelock: () => void }) {
+  const colors = useColors();
+  const [opening, setOpening] = useState(false);
+  if (msg.type === "text") return null;
+  if (!accessUrl) {
+    return <Text testID={`message-media-missing-${msg.id}`} style={[styles.msgMeta, { color: colors.mutedForeground, marginTop: 8 }]}>This recording isn't available to play right now.</Text>;
+  }
+  const ref = { resource: "message" as const, id: msg.id };
+  if (msg.type === "audio") {
+    return (
+      <View style={{ marginTop: 10, alignSelf: "flex-start" }}>
+        <SignedAudioButton testID={`button-play-message-${msg.id}`} accessUrl={accessUrl} legacyPath={null} mediaRef={ref}
+          label="recording" color={colors.primary} borderColor={colors.primary + "40"} onUnavailable={onRelock} />
+      </View>
+    );
+  }
+  async function openVideo() {
+    setOpening(true);
+    try {
+      const url = await signedMedia.fresh(accessUrl, null, ref);
+      if (!url) { onRelock(); return; }
+      await Linking.openURL(url);
+    } catch {
+      Alert.alert("Couldn't open this video", "Please try again in a moment.");
+    } finally { setOpening(false); }
+  }
+  return (
+    <Pressable testID={`button-open-video-${msg.id}`} onPress={openVideo} disabled={opening} accessibilityRole="button" accessibilityLabel={`Open video ${msg.title}`}
+      style={({ pressed }) => [styles.mediaBtn, { borderColor: colors.primary + "40", opacity: pressed || opening ? 0.7 : 1 }]}>
+      {opening ? <ActivityIndicator size="small" color={colors.primary} /> : <Feather name="film" size={14} color={colors.primary} />}
+      <Text style={[styles.mediaBtnText, { color: colors.primary }]}>Open video</Text>
+    </Pressable>
+  );
+}
+
+function MessageCard({ msg, onDelete }: { msg: Message; onDelete: () => void }) {
   const colors = useColors();
   const [passcode, setPasscode] = useState("");
   const [revealed, setRevealed] = useState<UnlockedMessage | null>(null);
   const unlockMsg = useUnlockMessage();
 
-  const unlockDate = new Date(msg.unlockDate);
   const dateReached = msg.dateReached;
   const requiresPasscode = msg.requiresPasscode && !revealed;
   const isOpen = msg.isUnlocked || !!revealed;
   const displayContent = revealed?.content ?? msg.content;
+  const mediaAccessUrl = revealed ? revealed.audioAccessUrl : msg.audioAccessUrl;
+  function relock() {
+    if (msg.hasPasscode) {
+      setRevealed(null);
+      Alert.alert("Unlock again", "For your privacy, playback links expire. Enter the passcode again to listen.");
+    } else {
+      Alert.alert("Couldn't load this recording", "Please try again in a moment.");
+    }
+  }
 
   async function handleUnlock() {
     try {
@@ -67,19 +128,25 @@ function MessageCard({ msg }: { msg: Message }) {
             <Text style={[styles.msgTitle, { color: isOpen ? colors.foreground : colors.mutedForeground }]}>{msg.title}</Text>
           </View>
           <Text style={[styles.msgMeta, { color: colors.mutedForeground }]}>
-            Unlocks: {unlockDate.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+            Unlocks: {unlockDayLabel(msg.unlockDate)}
           </Text>
           {msg.recipientName ? <Text style={[styles.msgMeta, { color: colors.mutedForeground }]}>To: {msg.recipientName}</Text> : null}
         </View>
         <View style={[styles.typeBadge, { backgroundColor: colors.muted + "40" }]}>
           <Text style={[styles.typeText, { color: colors.mutedForeground }]}>{msg.type}</Text>
         </View>
+        <Pressable testID={`button-delete-message-${msg.id}`} onPress={onDelete} accessibilityRole="button" accessibilityLabel={`Delete ${msg.title}`} style={styles.iconBtn}>
+          <Feather name="trash-2" size={15} color={colors.destructive} />
+        </Pressable>
       </View>
 
       {isOpen ? (
-        <Text style={[styles.msgContent, { color: colors.foreground }]} numberOfLines={4}>
-          {displayContent ?? "Audio/Video content"}
-        </Text>
+        <View>
+          {displayContent ? (
+            <Text style={[styles.msgContent, { color: colors.foreground }]} numberOfLines={4}>{displayContent}</Text>
+          ) : null}
+          <MessageMedia msg={msg} accessUrl={mediaAccessUrl} onRelock={relock} />
+        </View>
       ) : requiresPasscode && dateReached ? (
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"}>
           <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
@@ -109,13 +176,6 @@ function MessageCard({ msg }: { msg: Message }) {
   );
 }
 
-type MsgType = "text" | "audio" | "video";
-const MSG_TYPES: { value: MsgType; icon: keyof typeof Feather.glyphMap; label: string }[] = [
-  { value: "text",  icon: "file-text", label: "Text"  },
-  { value: "audio", icon: "mic",       label: "Audio" },
-  { value: "video", icon: "video",     label: "Video" },
-];
-
 function ComposeModal({ visible, onClose, onSave, isSaving }: {
   visible: boolean;
   onClose: () => void;
@@ -126,20 +186,19 @@ function ComposeModal({ visible, onClose, onSave, isSaving }: {
   const [title, setTitle] = useState("");
   const [recipient, setRecipient] = useState("");
   const [unlockDate, setUnlockDate] = useState("");
-  const [msgType, setMsgType] = useState<MsgType>("text");
   const [content, setContent] = useState("");
   const [passcode, setPasscode] = useState("");
 
-  function reset() { setTitle(""); setRecipient(""); setUnlockDate(""); setMsgType("text"); setContent(""); setPasscode(""); }
+  function reset() { setTitle(""); setRecipient(""); setUnlockDate(""); setContent(""); setPasscode(""); }
 
   function submit() {
-    if (!title.trim() || !unlockDate.trim()) return;
-    const literal = literalDate(unlockDate);
-    if (!literal) { Alert.alert("Invalid date", "Please enter a valid date (YYYY-MM-DD)."); return; }
+    if (!title.trim() || !unlockDate.trim() || !content.trim()) return;
+    const literal = parseLocalDay(unlockDate) ? unlockDate : null;
+    if (!literal) { Alert.alert("Choose a date", "Pick the day this message should open."); return; }
     onSave({
       title: title.trim(),
       recipientName: recipient.trim() || undefined,
-      type: msgType,
+      type: "text",
       content: content.trim() || undefined,
       // Literal calendar day; avoids UTC shifting (e.g. UTC+14).
       unlockDate: literal,
@@ -161,42 +220,20 @@ function ComposeModal({ visible, onClose, onSave, isSaving }: {
         <View style={{ flex: 1, padding: 20, gap: 14 }}>
           <TextInput value={title} onChangeText={setTitle} placeholder="Title / Subject" placeholderTextColor={colors.mutedForeground + "99"} autoFocus
             style={[styles.input, { backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground }]} />
-          <View style={{ flexDirection: "row", gap: 10 }}>
-            <TextInput value={recipient} onChangeText={setRecipient} placeholder="Recipient (optional)" placeholderTextColor={colors.mutedForeground + "99"}
-              style={[styles.input, { flex: 1, backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground }]} />
-            <TextInput value={unlockDate} onChangeText={setUnlockDate} placeholder="YYYY-MM-DD (unlock date)" placeholderTextColor={colors.mutedForeground + "99"}
-              style={[styles.input, { flex: 1, backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground }]} />
-          </View>
-
-          {/* Message type selector */}
-          <View>
-            <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>Type</Text>
-            <View style={styles.typePills}>
-              {MSG_TYPES.map(t => (
-                <Pressable
-                  key={t.value}
-                  onPress={() => setMsgType(t.value)}
-                  style={[styles.typePill, {
-                    borderColor: msgType === t.value ? colors.primary : colors.border,
-                    backgroundColor: msgType === t.value ? colors.primary + "1A" : "transparent",
-                    flex: 1,
-                  }]}
-                >
-                  <Feather name={t.icon} size={14} color={msgType === t.value ? colors.primary : colors.mutedForeground} />
-                  <Text style={[styles.typePillText, { color: msgType === t.value ? colors.primary : colors.mutedForeground }]}>{t.label}</Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
+          <TextInput value={recipient} onChangeText={setRecipient} placeholder="Recipient name (optional)" placeholderTextColor={colors.mutedForeground + "99"}
+            style={[styles.input, { backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground }]} />
+          <DateTimeField mode="date" label="Opens on" placeholder="Choose an unlock date" value={unlockDate || null}
+            onChange={(v) => setUnlockDate(v ?? "")} minimumDate={parseLocalDay(shiftLocalDay(localDay(), 1)) ?? undefined} testID="input-unlock-date" />
+          <Text style={[styles.msgMeta, { color: colors.mutedForeground, marginTop: -6 }]}>Stays sealed in this app until that day. It is not sent to anyone automatically.</Text>
 
           <TextInput value={content} onChangeText={setContent}
-            placeholder={msgType === "text" ? "Write your message…" : `Describe this ${msgType} message or add a note…`}
+            placeholder="Write your message…"
             placeholderTextColor={colors.mutedForeground + "99"} multiline numberOfLines={8} textAlignVertical="top"
             style={[styles.input, styles.textArea, { backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground }]} />
           <TextInput value={passcode} onChangeText={setPasscode} placeholder="Secret passcode (optional)" placeholderTextColor={colors.mutedForeground + "99"} secureTextEntry
             style={[styles.input, { backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground }]} />
-          <Pressable onPress={submit} disabled={!title.trim() || !unlockDate.trim() || isSaving}
-            style={[styles.saveBtn, { backgroundColor: colors.primary, opacity: !title.trim() || !unlockDate.trim() || isSaving ? 0.5 : 1 }]}>
+          <Pressable onPress={submit} disabled={!title.trim() || !unlockDate.trim() || !content.trim() || isSaving} testID="button-seal-message"
+            style={[styles.saveBtn, { backgroundColor: colors.primary, opacity: !title.trim() || !unlockDate.trim() || !content.trim() || isSaving ? 0.5 : 1 }]}>
             {isSaving ? <ActivityIndicator color={colors.primaryForeground} size="small" /> : <Text style={[styles.saveBtnText, { color: colors.primaryForeground }]}>Seal & Lock</Text>}
           </Pressable>
         </View>
@@ -211,6 +248,7 @@ export default function FutureScreen() {
   const qc = useQueryClient();
   const { data: messages, isLoading, isError, refetch, isRefetching } = useGetMessages();
   const createMessage = useCreateMessage();
+  const deleteMessage = useDeleteMessage();
   const [composeOpen, setComposeOpen] = useState(false);
 
   function invalidate() { qc.invalidateQueries({ queryKey: getGetMessagesQueryKey() }); }
@@ -221,6 +259,16 @@ export default function FutureScreen() {
       invalidate();
       setComposeOpen(false);
     } catch { Alert.alert("Couldn't seal message", "Please try again."); }
+  }
+
+  function confirmDelete(m: Message) {
+    Alert.alert("Delete this message?", `"${m.title}" will be permanently removed. This can't be undone.`, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: async () => {
+        try { await deleteMessage.mutateAsync({ id: m.id }); invalidate(); }
+        catch { Alert.alert("Couldn't delete message", "Please try again."); }
+      } },
+    ]);
   }
 
   const topPad = insets.top + WEB_TOP_INSET + 12;
@@ -245,9 +293,7 @@ export default function FutureScreen() {
         refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={colors.primary} />}
         ListHeaderComponent={
           <View style={styles.pageHeader}>
-            <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={8}>
-              <Feather name="arrow-left" size={22} color={colors.foreground} />
-            </Pressable>
+            <ScreenBackButton />
             <View style={{ flex: 1 }}>
               <Text style={[styles.pageTitle, { color: colors.foreground }]}>Future Messages</Text>
               <Text style={[styles.pageSub, { color: colors.mutedForeground }]}>Words suspended in time.</Text>
@@ -266,7 +312,7 @@ export default function FutureScreen() {
             </View>
           )
         }
-        renderItem={({ item }) => <MessageCard msg={item} />}
+        renderItem={({ item }) => <MessageCard msg={item} onDelete={() => confirmDelete(item)} />}
       />
       <ComposeModal visible={composeOpen} onClose={() => setComposeOpen(false)} onSave={handleSave} isSaving={createMessage.isPending} />
     </View>
@@ -274,8 +320,11 @@ export default function FutureScreen() {
 }
 
 const styles = StyleSheet.create({
+  mediaBtn: { marginTop: 10, alignSelf: "flex-start", minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, borderWidth: 1, borderRadius: 12 },
+  mediaBtnText: { fontFamily: fonts.bodyMedium, fontSize: 13 },
   pageHeader: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 20 },
   backBtn: { padding: 4 },
+  iconBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center", marginTop: -10, marginRight: -10 },
   pageTitle: { fontFamily: fonts.serifBold, fontSize: 28 },
   pageSub: { fontFamily: fonts.sub, fontSize: 13, marginTop: 2 },
   addBtn: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },

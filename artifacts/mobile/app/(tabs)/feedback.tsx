@@ -19,6 +19,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { HeaderBackButton } from "@/components/HeaderBackButton";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
@@ -110,8 +111,9 @@ export default function FeedbackScreen() {
       }
     >
       <View style={styles.header}>
+        <HeaderBackButton />
         <Text style={[styles.eyebrow, { color: colors.primary }]}>SHAPE WHAT COMES NEXT</Text>
-        <Text style={[styles.title, { color: colors.foreground }]}>Feedback</Text>
+        <Text accessibilityRole="header" style={[styles.title, { color: colors.foreground }]}>Feedback</Text>
         <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
           Ideas and bug reports go into the monthly review — updates land at the end of each month.
         </Text>

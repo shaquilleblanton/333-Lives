@@ -1,17 +1,24 @@
 import { useState } from "react";
 import {
   useGetHabits,
-  useCheckInHabit,
   useCreateHabit,
   getGetHabitsQueryKey,
   useGetGoals,
   useCreateGoal,
   getGetGoalsQueryKey,
+  useUpdateGoal,
+  useDeleteGoal,
+  useUpdateJournalEntry,
+  useDeleteJournalEntry,
+  parseLocalDay,
+  localDay,
+  type Goal,
+  type JournalEntry,
   useGetJournalEntries,
   useCreateJournalEntry,
   getGetJournalEntriesQueryKey,
 } from "@workspace/api-client-react";
-import { Check, Target, BookOpen, Flame, PenLine, Plus, Loader2, Sparkles } from "lucide-react";
+import { Pencil, Trash2, Target, BookOpen, Flame, PenLine, Plus, Loader2, Sparkles } from "lucide-react";
 import { format } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -23,6 +30,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
+import { ConfirmDelete } from "@/components/confirm-delete";
+import { HabitCheckControl } from "@/components/habit-check";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 // ─── Prompt bank ─────────────────────────────────────────────────────────────
@@ -174,20 +183,12 @@ function HabitDots({ recentCheckins }: { recentCheckins: { date: string; done: b
 
 function HabitsTab() {
   const { data: habits, isLoading, isError, refetch } = useGetHabits();
-  const checkIn = useCheckInHabit();
   const createHabit = useCreateHabit();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [isOpen, setIsOpen] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-
-  const handleCheckIn = (id: number) => {
-    checkIn.mutate({ id, data: { status: "great" } }, {
-      onSuccess: () => queryClient.invalidateQueries({ queryKey: getGetHabitsQueryKey() }),
-      onError: () => toast({ variant: "destructive", title: "Couldn't check in", description: "Please try again." }),
-    });
-  };
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -224,18 +225,7 @@ function HabitsTab() {
               </div>
             </div>
             {recentCheckins && <HabitDots recentCheckins={recentCheckins} />}
-            <button
-              onClick={() => !habit.checkedInToday && handleCheckIn(habit.id)}
-              disabled={habit.checkedInToday || checkIn.isPending}
-              className={cn(
-                "w-full py-3 rounded-xl font-subheading text-sm transition-all flex items-center justify-center gap-2",
-                habit.checkedInToday
-                  ? "bg-secondary/10 text-secondary border border-secondary/20 cursor-not-allowed"
-                  : "bg-muted/50 text-foreground hover:bg-secondary hover:text-secondary-foreground"
-              )}
-            >
-              {habit.checkedInToday ? <><Check className="w-4 h-4" /> Completed Today</> : "Check In"}
-            </button>
+            <HabitCheckControl habit={habit} />
           </div>
           );
         })}
@@ -277,23 +267,52 @@ function HabitsTab() {
 function GoalsTab() {
   const { data: goals, isLoading, isError, refetch } = useGetGoals();
   const createGoal = useCreateGoal();
+  const updateGoal = useUpdateGoal();
+  const deleteGoal = useDeleteGoal();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [isOpen, setIsOpen] = useState(false);
+  const [editing, setEditing] = useState<Goal | null>(null);
+  const [deleting, setDeleting] = useState<Goal | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState<GoalCategory>("personal");
   const [progress, setProgress] = useState(0);
+  const [targetDate, setTargetDate] = useState("");
+
+  const openCreate = () => {
+    setEditing(null); setTitle(""); setDescription(""); setCategory("personal"); setProgress(0); setTargetDate(""); setIsOpen(true);
+  };
+  const openEdit = (g: Goal) => {
+    setEditing(g); setTitle(g.title); setDescription(g.description ?? ""); setCategory(g.category as GoalCategory);
+    setProgress(g.progress); setTargetDate(g.targetDate ? g.targetDate.slice(0, 10) : ""); setIsOpen(true);
+  };
+  const done = () => {
+    queryClient.invalidateQueries({ queryKey: getGetGoalsQueryKey() });
+    setIsOpen(false); setEditing(null);
+  };
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
-    createGoal.mutate({ data: { title: title.trim(), description: description.trim() || undefined, category, progress } }, {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: getGetGoalsQueryKey() });
-        setTitle(""); setDescription(""); setCategory("personal"); setProgress(0); setIsOpen(false);
-      },
+    const body = { title: title.trim(), description: description.trim() || undefined, category, progress, targetDate: targetDate || undefined };
+    if (editing) {
+      updateGoal.mutate({ id: editing.id, data: { ...body, description: description.trim() } }, {
+        onSuccess: done,
+        onError: () => toast({ variant: "destructive", title: "Couldn't save goal", description: "Please try again." }),
+      });
+      return;
+    }
+    createGoal.mutate({ data: body }, {
+      onSuccess: done,
       onError: () => toast({ variant: "destructive", title: "Couldn't create goal", description: "Please try again." }),
+    });
+  };
+  const confirmDelete = () => {
+    if (!deleting) return;
+    deleteGoal.mutate({ id: deleting.id }, {
+      onSuccess: () => { queryClient.invalidateQueries({ queryKey: getGetGoalsQueryKey() }); setDeleting(null); },
+      onError: () => toast({ variant: "destructive", title: "Couldn't delete goal", description: "Please try again." }),
     });
   };
 
@@ -303,7 +322,7 @@ function GoalsTab() {
 
   return (
     <div>
-      <TabHeader title="Goals" actionLabel="New Goal" onAction={() => setIsOpen(true)} />
+      <TabHeader title="Goals" actionLabel="New Goal" onAction={openCreate} />
       <div className="space-y-6">
         {goals?.map((goal) => (
           <div key={goal.id} className="bg-card/40 border border-border/50 p-6 rounded-2xl backdrop-blur-sm">
@@ -311,8 +330,23 @@ function GoalsTab() {
               <div>
                 <h3 className="font-serif text-xl text-foreground">{goal.title}</h3>
                 <p className="text-sm text-muted-foreground font-subheading capitalize">{goal.category}</p>
+                {goal.targetDate && (
+                  <p className="text-xs text-muted-foreground font-subheading">
+                    Target {format(parseLocalDay(goal.targetDate.slice(0, 10)) ?? new Date(goal.targetDate), "MMM d, yyyy")}
+                  </p>
+                )}
               </div>
-              <span className="text-2xl font-serif text-accent">{goal.progress}%</span>
+              <div className="flex items-center gap-1">
+                <span className="text-2xl font-serif text-accent mr-2">{goal.progress}%</span>
+                <button onClick={() => openEdit(goal)} aria-label={`Edit goal ${goal.title}`} data-testid={`button-edit-goal-${goal.id}`}
+                  className="min-w-11 min-h-11 rounded-full flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors">
+                  <Pencil className="w-4 h-4" />
+                </button>
+                <button onClick={() => setDeleting(goal)} aria-label={`Delete goal ${goal.title}`} data-testid={`button-delete-goal-${goal.id}`}
+                  className="min-w-11 min-h-11 rounded-full flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors">
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
             </div>
             <div className="h-2 w-full bg-muted/50 rounded-full overflow-hidden">
               <div className="h-full bg-accent transition-all duration-1000 ease-out rounded-full" style={{ width: `${goal.progress}%` }} />
@@ -329,7 +363,7 @@ function GoalsTab() {
 
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
         <DialogContent className="sm:max-w-[480px] bg-background border-border">
-          <DialogHeader><DialogTitle className="font-serif text-2xl">New Goal</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle className="font-serif text-2xl">{editing ? "Edit Goal" : "New Goal"}</DialogTitle></DialogHeader>
           <form onSubmit={handleCreate} className="space-y-4 pt-4">
             <div className="space-y-2">
               <label className="text-sm font-subheading text-muted-foreground">Title</label>
@@ -349,19 +383,26 @@ function GoalsTab() {
               <Textarea value={description} onChange={(e) => setDescription(e.target.value)} className="bg-card border-border min-h-[80px] resize-none" placeholder="What does success look like?" />
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-subheading text-muted-foreground">Starting progress: {progress}%</label>
+              <label htmlFor="goal-target" className="text-sm font-subheading text-muted-foreground">Target date <span className="opacity-60">(optional)</span></label>
+              <Input id="goal-target" type="date" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} className="bg-card border-border block" data-testid="input-goal-target" />
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-subheading text-muted-foreground">{editing ? "Progress" : "Starting progress"}: {progress}%</label>
               <input type="range" min={0} max={100} value={progress} onChange={(e) => setProgress(Number(e.target.value))} className="w-full accent-accent" />
             </div>
             <div className="flex justify-end gap-3 pt-4">
               <Button type="button" variant="ghost" onClick={() => setIsOpen(false)}>Cancel</Button>
-              <Button type="submit" disabled={!title.trim() || createGoal.isPending} className="bg-primary text-primary-foreground hover:bg-primary/90">
-                {createGoal.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                Create Goal
+              <Button type="submit" disabled={!title.trim() || createGoal.isPending || updateGoal.isPending} className="bg-primary text-primary-foreground hover:bg-primary/90">
+                {(createGoal.isPending || updateGoal.isPending) && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                {editing ? "Save Goal" : "Create Goal"}
               </Button>
             </div>
           </form>
         </DialogContent>
       </Dialog>
+      <ConfirmDelete open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}
+        title="Delete this goal?" description={`"${deleting?.title ?? ""}" will be permanently removed.`}
+        onConfirm={confirmDelete} pending={deleteGoal.isPending} />
     </div>
   );
 }
@@ -371,8 +412,12 @@ function GoalsTab() {
 function JournalTab() {
   const { data: entries, isLoading, isError, refetch } = useGetJournalEntries();
   const createEntry = useCreateJournalEntry();
+  const updateEntry = useUpdateJournalEntry();
+  const deleteEntry = useDeleteJournalEntry();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const [editingEntry, setEditingEntry] = useState<JournalEntry | null>(null);
+  const [deletingEntry, setDeletingEntry] = useState<JournalEntry | null>(null);
 
   const [isOpen, setIsOpen] = useState(false);
   const [content, setContent] = useState("");
@@ -382,7 +427,23 @@ function JournalTab() {
   const todayPrompt = getTodayPrompt();
   const categoryColor = CATEGORY_COLORS[todayPrompt.category] ?? "text-primary bg-primary/10 border-primary/20";
 
+  const openEditEntry = (entry: JournalEntry) => {
+    setEditingEntry(entry);
+    setPendingPrompt(entry.promptText ? { id: entry.promptId ?? 0, text: entry.promptText } : null);
+    setContent(entry.content);
+    setMood(entry.mood as Mood);
+    setIsOpen(true);
+  };
+  const confirmDeleteEntry = () => {
+    if (!deletingEntry) return;
+    deleteEntry.mutate({ id: deletingEntry.id }, {
+      onSuccess: () => { queryClient.invalidateQueries({ queryKey: getGetJournalEntriesQueryKey() }); setDeletingEntry(null); },
+      onError: () => toast({ variant: "destructive", title: "Couldn't delete entry", description: "Please try again." }),
+    });
+  };
+
   const openFreeWrite = () => {
+    setEditingEntry(null);
     setPendingPrompt(null);
     setContent("");
     setMood("good");
@@ -390,6 +451,7 @@ function JournalTab() {
   };
 
   const openPrompted = () => {
+    setEditingEntry(null);
     setPendingPrompt({ id: todayPrompt.id, text: todayPrompt.text });
     setContent("");
     setMood("good");
@@ -399,12 +461,22 @@ function JournalTab() {
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     if (!content.trim()) return;
+    if (editingEntry) {
+      updateEntry.mutate({ id: editingEntry.id, data: { content: content.trim(), mood } }, {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: getGetJournalEntriesQueryKey() });
+          setEditingEntry(null); setPendingPrompt(null); setIsOpen(false);
+        },
+        onError: () => toast({ variant: "destructive", title: "Couldn't save entry", description: "Please try again." }),
+      });
+      return;
+    }
     createEntry.mutate(
       {
         data: {
           content: content.trim(),
           mood,
-          date: format(new Date(), "yyyy-MM-dd"),
+          date: localDay(),
           ...(pendingPrompt ? { promptId: pendingPrompt.id, promptText: pendingPrompt.text } : {}),
         },
       },
@@ -475,7 +547,7 @@ function JournalTab() {
             <div className="w-[calc(100%-4rem)] md:w-[calc(50%-3rem)] bg-card/40 border border-border/50 p-6 rounded-2xl backdrop-blur-sm">
               <div className="flex justify-between items-center mb-3 flex-wrap gap-2">
                 <span className="text-xs font-subheading text-muted-foreground uppercase tracking-wider">
-                  {format(new Date(entry.date), "MMM do, yyyy")}
+                  {format(parseLocalDay(entry.date.slice(0, 10)) ?? new Date(entry.date), "MMM do, yyyy")}
                 </span>
                 <div className="flex items-center gap-2">
                   {entry.promptText && (
@@ -486,6 +558,14 @@ function JournalTab() {
                   <span className="text-xs font-subheading px-2 py-1 bg-primary/10 text-primary rounded-full capitalize">
                     {entry.mood}
                   </span>
+                  <button onClick={() => openEditEntry(entry)} aria-label="Edit journal entry" data-testid={`button-edit-entry-${entry.id}`}
+                    className="min-w-11 min-h-11 rounded-full flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors">
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                  <button onClick={() => setDeletingEntry(entry)} aria-label="Delete journal entry" data-testid={`button-delete-entry-${entry.id}`}
+                    className="min-w-11 min-h-11 rounded-full flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors">
+                    <Trash2 className="w-4 h-4" />
+                  </button>
                 </div>
               </div>
               {entry.promptText && (
@@ -510,7 +590,7 @@ function JournalTab() {
         <DialogContent className="sm:max-w-[520px] bg-background border-border">
           <DialogHeader>
             <DialogTitle className="font-serif text-2xl">
-              {pendingPrompt ? "Answer Today's Prompt" : "New Journal Entry"}
+              {editingEntry ? "Edit Journal Entry" : pendingPrompt ? "Answer Today's Prompt" : "New Journal Entry"}
             </DialogTitle>
           </DialogHeader>
           <form onSubmit={handleCreate} className="space-y-4 pt-4">
@@ -546,14 +626,17 @@ function JournalTab() {
             </div>
             <div className="flex justify-end gap-3 pt-4">
               <Button type="button" variant="ghost" onClick={() => { setIsOpen(false); setPendingPrompt(null); }}>Cancel</Button>
-              <Button type="submit" disabled={!content.trim() || createEntry.isPending} className="bg-primary text-primary-foreground hover:bg-primary/90">
-                {createEntry.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              <Button type="submit" disabled={!content.trim() || createEntry.isPending || updateEntry.isPending} className="bg-primary text-primary-foreground hover:bg-primary/90">
+                {(createEntry.isPending || updateEntry.isPending) && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
                 Save Entry
               </Button>
             </div>
           </form>
         </DialogContent>
       </Dialog>
+      <ConfirmDelete open={!!deletingEntry} onOpenChange={(o) => !o && setDeletingEntry(null)}
+        title="Delete this entry?" description="This journal entry will be permanently removed."
+        onConfirm={confirmDeleteEntry} pending={deleteEntry.isPending} />
     </div>
   );
 }

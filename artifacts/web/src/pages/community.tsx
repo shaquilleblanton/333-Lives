@@ -6,6 +6,8 @@ import {
   useDeleteCommunityEvent,
   useRespondToCommunityEvent,
   getGetCommunityEventsQueryKey,
+  localDay,
+  parseLocalDateTime,
 } from "@workspace/api-client-react";
 import type { CommunityEvent } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -42,6 +44,33 @@ const WINDOW_TYPE_META: Record<WindowType, {
   locked:    { label: "Locked",    icon: Lock,          color: "text-amber-400  bg-amber-400/10  border-amber-400/30",   dotColor: "bg-amber-400",    description: "Do not disturb — Busy indicator only" },
 };
 
+/** Backend requires startTime/endTime as full ISO instants. Build them from the
+ *  native date + time inputs in local time; empty time => undefined. End uses
+ *  endDate when given, otherwise startDate. */
+export function communityTimeToISO(day: string, time: string): string | undefined {
+  if (!day || !time) return undefined;
+  const d = parseLocalDateTime(`${day}T${time.slice(0, 5)}`);
+  return d ? d.toISOString() : undefined;
+}
+
+export function buildCommunityEventBody<T extends { startDate: string; endDate: string; startTime: string; endTime: string }>(form: T) {
+  return {
+    ...form,
+    endDate: form.endDate || undefined,
+    startTime: communityTimeToISO(form.startDate, form.startTime),
+    endTime: communityTimeToISO(form.endDate || form.startDate, form.endTime),
+  };
+}
+
+/** Display a stored time: legacy "HH:mm" as-is, ISO instants as local time. */
+export function formatCommunityTime(value: string | null | undefined): string {
+  if (!value) return "";
+  if (/^\d{2}:\d{2}/.test(value)) return value.slice(0, 5);
+  const t = Date.parse(value);
+  if (!Number.isFinite(t)) return value;
+  return new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
 const CATEGORY_META: Record<string, { label: string; icon: React.ElementType; color: string }> = {
   graduation:     { label: "Graduation",  icon: Trophy,      color: "text-amber-400   bg-amber-400/10  border-amber-400/30" },
   cookout:        { label: "Cookout",     icon: Utensils,    color: "text-orange-400  bg-orange-400/10 border-orange-400/30" },
@@ -51,7 +80,7 @@ const CATEGORY_META: Record<string, { label: string; icon: React.ElementType; co
   wedding:        { label: "Wedding",    icon: Heart,       color: "text-rose-400    bg-rose-400/10   border-rose-400/30" },
   open_day:       { label: "Open Day",   icon: Unlock,      color: "text-emerald-400 bg-emerald-400/10 border-emerald-400/30" },
   request:        { label: "Request",    icon: Send,        color: "text-accent      bg-accent/10     border-accent/30" },
-  other:          { label: "Event",      icon: Calendar,    color: "text-muted-foreground bg-muted/30 border-border" },
+  other:          { label: "Other",      icon: Calendar,    color: "text-muted-foreground bg-muted/30 border-border" },
 };
 
 const STATUS_META: Record<string, { label: string; color: string }> = {
@@ -121,7 +150,7 @@ function EventCard({
           <p className="text-xs font-subheading text-amber-400/80 font-medium">Busy</p>
           <p className="text-xs text-muted-foreground/60 mt-0.5">
             {new Date(event.startDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })}
-            {event.startTime ? ` · ${event.startTime}` : ""}
+            {event.startTime ? ` · ${formatCommunityTime(event.startTime)}` : ""}
           </p>
         </div>
         <WindowTypeBadge wt="locked" />
@@ -177,7 +206,7 @@ function EventCard({
         <StatusBadge status={event.status} />
         {event.startTime && (
           <span className="flex items-center gap-1 text-xs text-muted-foreground font-subheading">
-            <Clock className="w-3 h-3" />{event.startTime}
+            <Clock className="w-3 h-3" />{formatCommunityTime(event.startTime)}
           </span>
         )}
       </div>
@@ -218,7 +247,7 @@ function WeekStrip({ events, onDayClick }: { events: CommunityEvent[]; onDayClic
       <p className="text-xs font-subheading text-muted-foreground uppercase tracking-wider">This Week</p>
       <div className="grid grid-cols-7 gap-2">
         {days.map((d, i) => {
-          const ds = d.toISOString().split("T")[0]!;
+          const ds = localDay(d);
           const isToday = i === 0;
           const wt = dominantWT(ds);
           const meta = wt ? WINDOW_TYPE_META[wt] : null;
@@ -284,6 +313,7 @@ export default function Community() {
   const [selectedEvent, setSelectedEvent] = useState<CommunityEvent | null>(null);
   const [activeFilter, setActiveFilter] = useState<string>("all");
   const [form, setForm] = useState(DEFAULT_FORM);
+  const [createError, setCreateError] = useState<string | null>(null);
 
   function invalidate() { qc.invalidateQueries({ queryKey: getGetCommunityEventsQueryKey() }); }
 
@@ -298,7 +328,7 @@ export default function Community() {
 
   const daysInMonth = getDaysInMonth(viewYear, viewMonth);
   const firstDay = getFirstDayOfMonth(viewYear, viewMonth);
-  const todayStr = today.toISOString().split("T")[0]!;
+  const todayStr = localDay(today);
 
   function dateStr(day: number) {
     return `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
@@ -333,10 +363,15 @@ export default function Community() {
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
-    await createEvent.mutateAsync({ data: { ...form, userId: 1 } as Parameters<typeof createEvent.mutateAsync>[0]["data"] });
-    invalidate();
-    setShowForm(false);
-    setForm(DEFAULT_FORM);
+    setCreateError(null);
+    try {
+      await createEvent.mutateAsync({ data: { ...buildCommunityEventBody(form), userId: 1 } as Parameters<typeof createEvent.mutateAsync>[0]["data"] });
+      invalidate();
+      setShowForm(false);
+      setForm(DEFAULT_FORM);
+    } catch {
+      setCreateError("We couldn't add that event. Check the date and time and try again.");
+    }
   }
 
   async function handleRespond(id: number, status: "confirmed" | "declined") {
@@ -505,12 +540,15 @@ export default function Community() {
               { key: "scheduled", label: "Scheduled" },
               { key: "locked",    label: "Locked" },
               { key: "request",   label: "Requests" },
+              { key: "open_day",  label: "Open Day" },
+              { key: "other",     label: "Other" },
             ].map(f => (
               <button
                 key={f.key}
                 onClick={() => setActiveFilter(f.key)}
+                aria-pressed={activeFilter === f.key}
                 className={cn(
-                  "px-3 py-1 rounded-full text-xs font-subheading border transition-all",
+                  "px-3 py-1 min-h-11 rounded-full text-xs font-subheading border transition-all",
                   activeFilter === f.key
                     ? "bg-primary/15 border-primary/50 text-primary"
                     : "bg-card border-border text-muted-foreground hover:text-foreground hover:border-primary/30"
@@ -577,7 +615,7 @@ export default function Community() {
                   </div>
                   <h3 className="font-serif text-xl text-foreground">{selectedEvent.title}</h3>
                 </div>
-                <button onClick={() => setSelectedEvent(null)} className="text-muted-foreground hover:text-foreground p-1">
+                <button onClick={() => setSelectedEvent(null)} aria-label="Close event details" className="min-w-11 min-h-11 flex items-center justify-center text-muted-foreground hover:text-foreground p-1">
                   <X className="w-4 h-4" />
                 </button>
               </div>
@@ -589,7 +627,7 @@ export default function Community() {
                 {selectedEvent.startTime && (
                   <div className="flex items-center gap-2">
                     <Clock className="w-4 h-4 text-primary" />
-                    <span>{selectedEvent.startTime}{selectedEvent.endTime && ` — ${selectedEvent.endTime}`}</span>
+                    <span>{formatCommunityTime(selectedEvent.startTime)}{selectedEvent.endTime && ` — ${formatCommunityTime(selectedEvent.endTime)}`}</span>
                   </div>
                 )}
                 {selectedEvent.requestedBy && (
@@ -636,7 +674,7 @@ export default function Community() {
               onClick={e => e.stopPropagation()} onSubmit={handleCreate}>
               <div className="flex items-center justify-between">
                 <h3 className="font-serif text-xl text-foreground">Add to Circle Calendar</h3>
-                <button type="button" onClick={() => setShowForm(false)} className="text-muted-foreground hover:text-foreground">
+                <button type="button" onClick={() => setShowForm(false)} aria-label="Close new event form" className="min-w-11 min-h-11 flex items-center justify-center text-muted-foreground hover:text-foreground">
                   <X className="w-4 h-4" />
                 </button>
               </div>
@@ -704,6 +742,7 @@ export default function Community() {
                   className="w-full bg-background border border-border rounded-lg px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary font-subheading resize-none h-20" />
               </div>
 
+              {createError && <p role="alert" className="text-xs text-destructive">{createError}</p>}
               <div className="flex gap-2 pt-2">
                 <Button type="button" variant="ghost" onClick={() => setShowForm(false)} className="flex-1">Cancel</Button>
                 <Button type="submit" disabled={createEvent.isPending || !form.title.trim() || !form.startDate}

@@ -23,6 +23,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { HeaderBackButton } from "@/components/HeaderBackButton";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 
@@ -86,7 +87,8 @@ function ConversationList({
           { paddingTop: insets.top + WEB_TOP_INSET + 16 },
         ]}
       >
-        <Text style={s.screenTitle}>AI Chat</Text>
+        <HeaderBackButton fallback="/(tabs)/growth" />
+        <Text accessibilityRole="header" style={[s.screenTitle, { flex: 1 }]}>AI Chat</Text>
         <Pressable
           onPress={onNew}
           style={({ pressed }) => [s.newBtn, { opacity: pressed ? 0.7 : 1 }]}
@@ -270,7 +272,9 @@ function ChatThread({
       <View style={[s.header, { paddingTop: insets.top + WEB_TOP_INSET + 16 }]}>
         <Pressable
           onPress={onBack}
-          style={({ pressed }) => [{ opacity: pressed ? 0.6 : 1, padding: 4 }]}
+          accessibilityRole="button"
+          accessibilityLabel="Back to chats"
+          style={({ pressed }) => [{ opacity: pressed ? 0.6 : 1, width: 44, height: 44, alignItems: "center", justifyContent: "center" }]}
           hitSlop={10}
         >
           <Feather name="arrow-left" size={22} color={colors.foreground} />

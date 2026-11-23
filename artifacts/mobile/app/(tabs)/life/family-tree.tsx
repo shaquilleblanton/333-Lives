@@ -10,11 +10,20 @@ import {
   getGetFamilyMembersQueryKey,
   getGetFamilyMemberMomentsQueryKey,
   requestUploadUrl,
+  localDay,
+  parseLocalDay,
 } from "@workspace/api-client-react";
 import type { FamilyMember, FamilyMemberMoment } from "@workspace/api-client-react";
+
+/** Readable label for a stored family date; non-calendar legacy values are shown as typed. */
+export function familyDayLabel(value: string | null | undefined): string {
+  if (!value) return "";
+  const d = parseLocalDay(value.slice(0, 10));
+  return d ? d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : value;
+}
+const OLDEST_DATE = new Date(1700, 0, 1);
 import * as FileSystem from "expo-file-system/legacy";
 import { useQueryClient } from "@tanstack/react-query";
-import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import React, { useState, useMemo } from "react";
 import { ErrorRetryView } from "@/components/ErrorRetryView";
@@ -38,6 +47,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts } from "@/constants/fonts";
 import { SignedImage } from "@/components/SignedImage";
 import { useColors } from "@/hooks/useColors";
+import { ScreenBackButton } from "@/components/ScreenBackButton";
+import { DateTimeField } from "@/components/DateTimeField";
 
 type Relation = "parent" | "child" | "sibling" | "grandparent" | "grandchild" | "aunt_uncle" | "cousin" | "ancestor" | "chosen_family" | "other";
 type ViewMode = "list" | "tree";
@@ -110,7 +121,7 @@ function MemberCard({ member, onPress, onEdit, onDelete }: {
           </View>
           {isInMemory && <Text style={[styles.inMemory, { color: colors.primary + "B0" }]}>In memory</Text>}
           {member.affiliation ? (
-            <Text style={[styles.affiliation, { color: colors.primary + "99" }]} numberOfLines={1}>🪶 {member.affiliation}</Text>
+            <Text style={[styles.affiliation, { color: colors.primary + "99" }]} numberOfLines={1}>{member.affiliation}</Text>
           ) : null}
           {member.birthDate ? (
             <Text style={[styles.dates, { color: colors.mutedForeground }]}>
@@ -207,8 +218,9 @@ function MemberFormModal({ visible, member, onClose, onSave, isSaving }: {
     onSave({
       name: name.trim(),
       relation,
-      birthDate: birthDate || undefined,
-      deathDate: deathDate || undefined,
+      // Cleared dates are sent as null only when editing a member that had one.
+      birthDate: birthDate || (member?.birthDate ? null : undefined),
+      deathDate: deathDate || (member?.deathDate ? null : undefined),
       birthplace: birthplace.trim() || undefined,
       affiliation: affiliation.trim() || undefined,
       notes: notes.trim() || undefined,
@@ -274,21 +286,13 @@ function MemberFormModal({ visible, member, onClose, onSave, isSaving }: {
             </View>
           ) : null}
 
-          <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>Birth Date (YYYY-MM-DD)</Text>
-          <TextInput
-            value={birthDate} onChangeText={setBirthDate}
-            placeholder="e.g. 1942-03-15"
-            placeholderTextColor={colors.mutedForeground + "99"}
-            style={[styles.input, { backgroundColor: colors.background, borderColor: colors.border, color: colors.foreground }]}
-          />
+          <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>Birth Date</Text>
+          <DateTimeField mode="date" value={parseLocalDay(birthDate) ? birthDate : null} onChange={(v) => setBirthDate(v ?? "")} clearable
+            placeholder={birthDate && !parseLocalDay(birthDate) ? birthDate : "Not set"} minimumDate={OLDEST_DATE} maximumDate={new Date()} testID="input-family-birth" />
 
           <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>Death Date (if applicable)</Text>
-          <TextInput
-            value={deathDate} onChangeText={setDeathDate}
-            placeholder="e.g. 2010-07-22"
-            placeholderTextColor={colors.mutedForeground + "99"}
-            style={[styles.input, { backgroundColor: colors.background, borderColor: colors.border, color: colors.foreground }]}
-          />
+          <DateTimeField mode="date" value={parseLocalDay(deathDate) ? deathDate : null} onChange={(v) => setDeathDate(v ?? "")} clearable
+            placeholder={deathDate && !parseLocalDay(deathDate) ? deathDate : "Not set"} minimumDate={OLDEST_DATE} maximumDate={new Date()} testID="input-family-death" />
 
           <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>Birthplace</Text>
           <TextInput
@@ -348,7 +352,7 @@ function MemberDetailModal({ member, visible, onClose, onEdit }: {
   const [showAddMoment, setShowAddMoment] = useState(false);
   const [mType, setMType] = useState<MomentType>("memory");
   const [mTitle, setMTitle] = useState("");
-  const [mDate, setMDate] = useState(new Date().toISOString().split("T")[0]);
+  const [mDate, setMDate] = useState(localDay());
   const [mDesc, setMDesc] = useState("");
 
   if (!member) return null;
@@ -361,7 +365,7 @@ function MemberDetailModal({ member, visible, onClose, onEdit }: {
     try {
       await createMoment.mutateAsync({ memberId, data: { date: mDate, type: mType, title: mTitle.trim(), description: mDesc.trim() || undefined } as any });
       invalidate();
-      setShowAddMoment(false); setMTitle(""); setMDate(new Date().toISOString().split("T")[0]); setMType("memory"); setMDesc("");
+      setShowAddMoment(false); setMTitle(""); setMDate(localDay()); setMType("memory"); setMDesc("");
     } catch {
       Alert.alert("Couldn't save moment", "Please check your connection and try again.");
     }
@@ -403,13 +407,13 @@ function MemberDetailModal({ member, visible, onClose, onEdit }: {
               {member.birthDate ? (
                 <View style={[styles.metaCell, { backgroundColor: colors.muted + "20", borderColor: colors.border }]}>
                   <Text style={[styles.metaLabel, { color: colors.mutedForeground }]}>Born</Text>
-                  <Text style={[styles.metaValue, { color: colors.foreground }]}>{member.birthDate}</Text>
+                  <Text style={[styles.metaValue, { color: colors.foreground }]}>{familyDayLabel(member.birthDate)}</Text>
                 </View>
               ) : null}
               {member.deathDate ? (
                 <View style={[styles.metaCell, { backgroundColor: colors.muted + "20", borderColor: colors.border }]}>
                   <Text style={[styles.metaLabel, { color: colors.mutedForeground }]}>Passed</Text>
-                  <Text style={[styles.metaValue, { color: colors.foreground }]}>{member.deathDate}</Text>
+                  <Text style={[styles.metaValue, { color: colors.foreground }]}>{familyDayLabel(member.deathDate)}</Text>
                 </View>
               ) : null}
               {member.birthplace ? (
@@ -421,7 +425,7 @@ function MemberDetailModal({ member, visible, onClose, onEdit }: {
               {member.affiliation ? (
                 <View style={[styles.metaCell, styles.metaCellFull, { backgroundColor: colors.primary + "0D", borderColor: colors.primary + "30" }]}>
                   <Text style={[styles.metaLabel, { color: colors.mutedForeground }]}>Affiliation</Text>
-                  <Text style={[styles.metaValue, { color: colors.primary }]}>🪶 {member.affiliation}</Text>
+                  <Text style={[styles.metaValue, { color: colors.primary }]}>{member.affiliation}</Text>
                 </View>
               ) : null}
             </View>
@@ -449,12 +453,7 @@ function MemberDetailModal({ member, visible, onClose, onEdit }: {
                     placeholderTextColor={colors.mutedForeground + "99"}
                     style={[styles.input, { backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground }]}
                   />
-                  <TextInput
-                    value={mDate} onChangeText={setMDate}
-                    placeholder="Date (YYYY-MM-DD)"
-                    placeholderTextColor={colors.mutedForeground + "99"}
-                    style={[styles.input, { backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground }]}
-                  />
+                  <DateTimeField mode="date" label="When" value={mDate} onChange={(v) => { if (v) setMDate(v); }} minimumDate={OLDEST_DATE} testID="input-family-moment-date" />
                   <View style={styles.pills}>
                     {MOMENT_TYPES.map(t => (
                       <Pressable key={t} onPress={() => setMType(t)}
@@ -501,12 +500,15 @@ function MemberDetailModal({ member, visible, onClose, onEdit }: {
                       <View style={styles.momentRow}>
                         <View style={{ flex: 1 }}>
                           <Text style={[styles.momentTitle, { color: colors.foreground }]}>{m.title}</Text>
-                          <Text style={[styles.momentMeta, { color: colors.mutedForeground }]}>{MOMENT_LABELS[m.type as MomentType] ?? m.type} · {m.date}</Text>
+                          <Text style={[styles.momentMeta, { color: colors.mutedForeground }]}>{MOMENT_LABELS[m.type as MomentType] ?? m.type} · {familyDayLabel(m.date)}</Text>
                           {m.description ? <Text style={[styles.momentDesc, { color: colors.mutedForeground }]}>{m.description}</Text> : null}
                         </View>
-                        <Pressable hitSlop={8} style={{ padding: 4 }}
-                          accessibilityLabel="Delete moment"
-                          onPress={() => deleteMoment.mutate({ memberId, id: m.id }, { onSuccess: invalidate, onError: () => Alert.alert("Error", "Couldn't delete this moment. Please try again.") })}
+                        <Pressable style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", marginTop: -10, marginRight: -10 }}
+                          accessibilityRole="button" accessibilityLabel={`Delete moment ${m.title}`} testID={`button-delete-family-moment-${m.id}`}
+                          onPress={() => Alert.alert("Delete this moment?", `"${m.title}" will be removed.`, [
+                            { text: "Cancel", style: "cancel" },
+                            { text: "Delete", style: "destructive", onPress: () => deleteMoment.mutate({ memberId, id: m.id }, { onSuccess: invalidate, onError: () => Alert.alert("Couldn't delete moment", "Please try again.") }) },
+                          ])}
                         >
                           <Feather name="trash-2" size={14} color={colors.mutedForeground + "60"} />
                         </Pressable>
@@ -598,9 +600,7 @@ export default function FamilyTreeScreen() {
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <View style={[styles.header, { paddingTop: topPad, paddingBottom: 12, borderBottomColor: colors.border, backgroundColor: colors.background }]}>
-        <Pressable onPress={() => router.back()} style={styles.backBtn}>
-          <Feather name="chevron-left" size={22} color={colors.foreground} />
-        </Pressable>
+        <ScreenBackButton />
         <View style={{ flex: 1 }}>
           <Text style={[styles.title, { color: colors.foreground }]}>Family Tree</Text>
           <Text style={[styles.sub, { color: colors.mutedForeground }]}>Your lineage & ancestors</Text>

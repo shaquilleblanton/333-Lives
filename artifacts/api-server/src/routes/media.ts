@@ -15,7 +15,7 @@ const storage = new ObjectStorageService();
 router.get("/media/stream", async (req, res) => {
   const claims = readMediaToken(typeof req.query.token === "string" ? req.query.token : "");
   // Recheck current membership and blocks: removal revokes even unexpired URLs.
-  const media = await resolveMedia(claims, claims.viewer);
+  const media = await resolveMedia(claims, claims.viewer, { unlockedMessage: claims.unlockedMessage });
   if (media.vaultId) {
     const file = await storage.getVaultFile(media.path, media.owner, media.vaultId);
     const range = mediaRange(req.headers.range, media.size);
@@ -50,7 +50,7 @@ router.get("/media/stream", async (req, res) => {
 });
 router.post("/media/access", requireAuth, async (req, res) => {
   const reference = mediaReferenceSchema.parse(req.body);
-  await resolveMedia(reference, getUserId(req));
-  return res.json(mediaAccess(reference, getUserId(req)));
+  await resolveMedia(reference, getUserId(req), { request: req });
+  return res.json(mediaAccess(reference, getUserId(req), Date.now(), reference.resource === "message"));
 });
 export default router;

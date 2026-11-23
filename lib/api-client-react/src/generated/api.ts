@@ -130,6 +130,7 @@ import type {
   UpdateGoalBody,
   UpdateGratitudeEntryBody,
   UpdateHabitBody,
+  UpdateHabitCheckinBody,
   UpdateIntentionBody,
   UpdateJournalEntryBody,
   UpdateLegacyLetterBody,
@@ -3931,6 +3932,77 @@ export const useDeleteHabit = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getDeleteHabitMutationOptions(options));
+    }
+
+export const getUpdateHabitCheckinUrl = (id: number,) => {
+
+
+
+
+  return `/api/habits/${id}/checkin`
+}
+
+/**
+ * @summary Change only today's existing check-in mood
+ */
+export const updateHabitCheckin = async (id: number,
+    updateHabitCheckinBody: UpdateHabitCheckinBody, options?: RequestInit): Promise<HabitCheckin> => {
+
+  return customFetch<HabitCheckin>(getUpdateHabitCheckinUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(updateHabitCheckinBody)
+  }
+);}
+
+
+
+
+export const getUpdateHabitCheckinMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateHabitCheckin>>, TError,{id: number;data: BodyType<UpdateHabitCheckinBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateHabitCheckin>>, TError,{id: number;data: BodyType<UpdateHabitCheckinBody>}, TContext> => {
+
+const mutationKey = ['updateHabitCheckin'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateHabitCheckin>>, {id: number;data: BodyType<UpdateHabitCheckinBody>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateHabitCheckin(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateHabitCheckinMutationResult = NonNullable<Awaited<ReturnType<typeof updateHabitCheckin>>>
+    export type UpdateHabitCheckinMutationBody = BodyType<UpdateHabitCheckinBody>
+    export type UpdateHabitCheckinMutationError = ErrorType<void>
+
+    /**
+ * @summary Change only today's existing check-in mood
+ */
+export const useUpdateHabitCheckin = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateHabitCheckin>>, TError,{id: number;data: BodyType<UpdateHabitCheckinBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateHabitCheckin>>,
+        TError,
+        {id: number;data: BodyType<UpdateHabitCheckinBody>},
+        TContext
+      > => {
+      return useMutation(getUpdateHabitCheckinMutationOptions(options));
     }
 
 export const getUndoHabitCheckinUrl = (id: number,) => {

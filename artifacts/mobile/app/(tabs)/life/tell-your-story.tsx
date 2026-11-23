@@ -39,16 +39,17 @@ import { fonts } from "@/constants/fonts";
 import { legacyStorageUrl } from "@/utils/media";
 import { signedMedia } from "@/utils/signedMedia";
 import { useColors } from "@/hooks/useColors";
+import { ScreenBackButton } from "@/components/ScreenBackButton";
 
 const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
 const WEB_BOTTOM_INSET = Platform.OS === "web" ? 100 : 0;
 
 type Prompt = { id: string; text: string };
-type Chapter = { id: string; title: string; emoji: string; subtitle: string; prompts: Prompt[] };
+type Chapter = { id: string; title: string; icon: keyof typeof Feather.glyphMap; subtitle: string; prompts: Prompt[] };
 
 const CHAPTERS: Chapter[] = [
   {
-    id: "origins", title: "Origins", emoji: "🌍", subtitle: "Where it all began",
+    id: "origins", title: "Origins", icon: "globe", subtitle: "Where it all began",
     prompts: [
       { id: "origins_birthplace", text: "Where were you born, and what do you know about that place?" },
       { id: "origins_parents", text: "Tell me about your parents — who were they, where did they come from?" },
@@ -57,7 +58,7 @@ const CHAPTERS: Chapter[] = [
     ],
   },
   {
-    id: "growing_up", title: "Growing Up", emoji: "🌱", subtitle: "The years that shaped you",
+    id: "growing_up", title: "Growing Up", icon: "sun", subtitle: "The years that shaped you",
     prompts: [
       { id: "growing_up_home", text: "What was your childhood home like? Describe it in detail." },
       { id: "growing_up_happiest", text: "What was your happiest memory growing up?" },
@@ -66,7 +67,7 @@ const CHAPTERS: Chapter[] = [
     ],
   },
   {
-    id: "love_family", title: "Love & Family", emoji: "💛", subtitle: "The people who matter most",
+    id: "love_family", title: "Love & Family", icon: "heart", subtitle: "The people who matter most",
     prompts: [
       { id: "love_first", text: "Tell me about your first real experience of love." },
       { id: "love_partner", text: "How did you meet your partner or closest companion? What drew you to them?" },
@@ -75,7 +76,7 @@ const CHAPTERS: Chapter[] = [
     ],
   },
   {
-    id: "career_purpose", title: "Career & Purpose", emoji: "⚡", subtitle: "What you built and why",
+    id: "career_purpose", title: "Career & Purpose", icon: "briefcase", subtitle: "What you built and why",
     prompts: [
       { id: "career_start", text: "How did your career begin? What was your very first job?" },
       { id: "career_proudest", text: "What professional achievement are you most proud of?" },
@@ -84,7 +85,7 @@ const CHAPTERS: Chapter[] = [
     ],
   },
   {
-    id: "beliefs_values", title: "Beliefs & Values", emoji: "🧭", subtitle: "What you stand for",
+    id: "beliefs_values", title: "Beliefs & Values", icon: "compass", subtitle: "What you stand for",
     prompts: [
       { id: "beliefs_core", text: "What are the core values you try to live by?" },
       { id: "beliefs_faith", text: "What role has faith, spirituality, or philosophy played in your life?" },
@@ -93,7 +94,7 @@ const CHAPTERS: Chapter[] = [
     ],
   },
   {
-    id: "lessons_learned", title: "Lessons Learned", emoji: "📖", subtitle: "Wisdom from your journey",
+    id: "lessons_learned", title: "Lessons Learned", icon: "book-open", subtitle: "Wisdom from your journey",
     prompts: [
       { id: "lessons_failure", text: "What failure taught you the most important lesson?" },
       { id: "lessons_advice", text: "What advice would you give your 20-year-old self?" },
@@ -102,7 +103,7 @@ const CHAPTERS: Chapter[] = [
     ],
   },
   {
-    id: "my_legacy", title: "My Legacy", emoji: "✨", subtitle: "What you want to leave behind",
+    id: "my_legacy", title: "My Legacy", icon: "star", subtitle: "What you want to leave behind",
     prompts: [
       { id: "legacy_remember", text: "How do you hope to be remembered by those who knew you?" },
       { id: "legacy_impact", text: "What impact do you most want to have had on the world?" },
@@ -303,7 +304,7 @@ export default function TellYourStoryScreen() {
           onPress={() => setExpandedChapter(isExpanded ? null : chapter.id)}
           style={styles.chapterHeader}
         >
-          <Text style={styles.chapterEmoji}>{chapter.emoji}</Text>
+          <View style={styles.chapterEmoji}><Feather name={chapter.icon} size={22} color={colors.primary} /></View>
           <View style={styles.chapterInfo}>
             <Text style={[styles.chapterTitle, { color: colors.foreground }]}>{chapter.title}</Text>
             <Text style={[styles.chapterSub, { color: colors.mutedForeground }]}>{chapter.subtitle}</Text>
@@ -350,7 +351,7 @@ export default function TellYourStoryScreen() {
                         {answer.textAnswer}
                       </Text>
                     ) : answer?.audioUrl ? (
-                      <Text style={[styles.promptPreview, { color: colors.mutedForeground }]}>🎙 Voice answer</Text>
+                      <Text style={[styles.promptPreview, { color: colors.mutedForeground }]}>Voice answer</Text>
                     ) : null}
                   </View>
                   <Feather name="chevron-right" size={14} color={colors.mutedForeground + "60"} />
@@ -389,7 +390,10 @@ export default function TellYourStoryScreen() {
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={
           <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.foreground }]}>Tell Your Story</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginLeft: -10 }}>
+              <ScreenBackButton />
+              <Text style={[styles.title, { color: colors.foreground, flex: 1 }]}>Tell Your Story</Text>
+            </View>
             <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
               A living autobiography — answer in your own time, at your own pace.
             </Text>
@@ -545,7 +549,7 @@ const styles = StyleSheet.create({
   progressSub: { fontFamily: fonts.body, fontSize: 11 },
   chapterCard: { borderWidth: 1, borderRadius: 16, overflow: "hidden" },
   chapterHeader: { flexDirection: "row", alignItems: "center", padding: 16, gap: 12 },
-  chapterEmoji: { fontSize: 24 },
+  chapterEmoji: { width: 28, alignItems: "center" },
   chapterInfo: { flex: 1, minWidth: 0 },
   chapterTitle: { fontFamily: fonts.subSemibold, fontSize: 16 },
   chapterSub: { fontFamily: fonts.body, fontSize: 12, marginTop: 2 },

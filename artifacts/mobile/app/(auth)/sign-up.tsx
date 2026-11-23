@@ -1,12 +1,11 @@
 import { useAuth, useSignUp, useSSO } from "@clerk/expo";
 import * as AuthSession from "expo-auth-session";
-import { type Href, Link, useRouter } from "expo-router";
+import { Link, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Image,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   StyleSheet,
@@ -20,6 +19,9 @@ import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollV
 import { fonts } from "@/constants/fonts";
 import { WEB_URLS } from "@/constants/links";
 import { useColors } from "@/hooks/useColors";
+import { navigateAfterAuth } from "@/utils/authNavigation";
+import { clearPendingSignup, getPendingSignup } from "@/utils/pendingSignup";
+import { authErrorMessage } from "@/hooks/useSignInSteps";
 
 import { useWarmUpBrowser } from "./sign-in";
 
@@ -41,29 +43,31 @@ export default function SignUpScreen() {
   const [ssoLoading, setSsoLoading] = useState(false);
   const [ageAffirmed, setAgeAffirmed] = useState(false);
   const [underMinimumAge, setUnderMinimumAge] = useState(false);
+  const pendingSignup = getPendingSignup();
 
   const handleSubmit = async () => {
     if (!ageAffirmed || underMinimumAge) return;
-    const { error } = await signUp.password({ emailAddress, password });
-    if (error) return;
-    await signUp.verifications.sendEmailCode();
+    try {
+      const { error } = await signUp.password({ emailAddress, password });
+      if (error) return;
+      await signUp.verifications.sendEmailCode();
+    } catch (error) { setSsoError(authErrorMessage(error)); }
   };
 
   const handleVerify = async () => {
-    await signUp.verifications.verifyEmailCode({ code });
+    try {
+    const result = await signUp.verifications.verifyEmailCode({ code });
+    if (result.error) return;
     if (signUp.status === "complete") {
-      await signUp.finalize({
-        navigate: ({ session, decorateUrl }) => {
-          if (session?.currentTask) return;
-          const url = decorateUrl("/");
-          if (url.startsWith("http")) {
-            window.location.href = url;
-          } else {
-            router.push(url as Href);
-          }
+      const finalized = await signUp.finalize({
+        navigate: async ({ session, decorateUrl }) => {
+          if (session?.currentTask) { setSsoError("Your account needs another security step. Please restart sign-in or contact support."); return; }
+          await navigateAfterAuth(router, decorateUrl);
         },
       });
+      if (finalized.error) setSsoError(authErrorMessage(finalized.error));
     }
+    } catch (error) { setSsoError(authErrorMessage(error)); }
   };
 
   const handleGoogle = useCallback(async () => {
@@ -71,18 +75,24 @@ export default function SignUpScreen() {
     setSsoLoading(true);
     setSsoError(null);
     try {
-      const { createdSessionId, setActive } = await startSSOFlow({
+      const result = getPendingSignup() ?? await startSSOFlow({
         strategy: "oauth_google",
         redirectUrl: AuthSession.makeRedirectUri(),
       });
+      const { createdSessionId, setActive } = result;
       if (createdSessionId) {
-        setActive!({
+        await setActive!({
           session: createdSessionId,
           navigate: async ({ session, decorateUrl }) => {
-            if (session?.currentTask) return;
-            router.push(decorateUrl("/") as Href);
+            if (session?.currentTask) { setSsoError("Your account needs another security step. Please restart sign-in or contact support."); return; }
+            clearPendingSignup();
+            await navigateAfterAuth(router, decorateUrl);
           },
         });
+      } else if ("signIn" in result && result.signIn && ["needs_second_factor", "needs_client_trust", "needs_new_password"].includes(result.signIn.status ?? "")) {
+        router.replace("/(auth)/sign-in");
+      } else {
+        setSsoError("Google sign-up hasn't completed. Verify any required account details, or try again.");
       }
     } catch {
       setSsoError("Google sign-up didn't complete. Please try again.");
@@ -91,11 +101,11 @@ export default function SignUpScreen() {
     }
   }, [startSSOFlow, router, ssoLoading, ageAffirmed, underMinimumAge]);
 
-  const busy = fetchStatus === "fetching";
+  const busy = fetchStatus === "fetching" || ssoLoading;
 
   // After sign-up completes, show a spinner while Expo Router fires the redirect.
   // Returning null here caused a blank screen if navigation was delayed.
-  if (signUp.status === "complete" || isSignedIn) {
+  if ((signUp.status === "complete" && !pendingSignup && !ssoError) || isSignedIn) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" }}>
         <ActivityIndicator color={colors.primary} size="large" />
@@ -110,7 +120,6 @@ export default function SignUpScreen() {
 
   if (awaitingCode) {
     return (
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
       <KeyboardAwareScrollViewCompat
         style={{ flex: 1, backgroundColor: colors.background }}
         contentContainerStyle={[
@@ -135,6 +144,8 @@ export default function SignUpScreen() {
             { backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground },
           ]}
           value={code}
+          accessibilityLabel="Email verification code"
+          autoComplete="one-time-code"
           placeholder="Enter your code"
           placeholderTextColor={colors.mutedForeground}
           onChangeText={setCode}
@@ -143,6 +154,7 @@ export default function SignUpScreen() {
         {errors.fields.code && (
           <Text style={[styles.error, { color: colors.destructive }]}>{errors.fields.code.message}</Text>
         )}
+        {ssoError && <Text accessibilityRole="alert" style={[styles.error, { color: colors.destructive }]}>{ssoError}</Text>}
 
         <Pressable
           style={({ pressed }) => [
@@ -168,14 +180,12 @@ export default function SignUpScreen() {
           <Text style={[styles.link, { color: colors.primary }]}>I need a new code</Text>
         </Pressable>
       </KeyboardAwareScrollViewCompat>
-      </KeyboardAvoidingView>
     );
   }
 
   const canCreateAccount = ageAffirmed && !underMinimumAge;
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
     <KeyboardAwareScrollViewCompat
       style={{ flex: 1, backgroundColor: colors.background }}
       contentContainerStyle={[
@@ -190,7 +200,7 @@ export default function SignUpScreen() {
       />
       <Text style={[styles.title, { color: colors.foreground }]}>Begin your legacy</Text>
       <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
-        Create your 333 Lives account
+        {pendingSignup ? `Finish your Google account${pendingSignup.email ? ` for ${pendingSignup.email}` : ""}` : "Create your 333 Lives account"}
       </Text>
 
       <View style={[styles.ageGate, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -259,6 +269,8 @@ export default function SignUpScreen() {
 
       <Pressable
         testID="signup-google"
+        accessibilityRole="button"
+        accessibilityLabel={pendingSignup ? "Confirm age and finish Google sign-up" : "Continue with Google"}
         style={({ pressed }) => [
           styles.ssoButton,
           { backgroundColor: colors.card, borderColor: colors.border },
@@ -272,13 +284,13 @@ export default function SignUpScreen() {
           <ActivityIndicator color={colors.foreground} size="small" />
         ) : (
           <Text style={[styles.ssoButtonText, { color: colors.foreground }]}>
-            Continue with Google
+            {pendingSignup ? "Create Google account" : "Continue with Google"}
           </Text>
         )}
       </Pressable>
       {ssoError && <Text style={[styles.error, { color: colors.destructive }]}>{ssoError}</Text>}
 
-      <View style={styles.dividerRow}>
+      {!pendingSignup && <><View style={styles.dividerRow}>
         <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
         <Text style={[styles.dividerText, { color: colors.mutedForeground }]}>or</Text>
         <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
@@ -291,6 +303,8 @@ export default function SignUpScreen() {
           { backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground },
         ]}
         autoCapitalize="none"
+        accessibilityLabel="Email address"
+        autoComplete="email"
         value={emailAddress}
         placeholder="you@example.com"
         placeholderTextColor={colors.mutedForeground}
@@ -310,6 +324,8 @@ export default function SignUpScreen() {
           { backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground },
         ]}
         value={password}
+        accessibilityLabel="Choose a password"
+        autoComplete="new-password"
         placeholder="Choose a password"
         placeholderTextColor={colors.mutedForeground}
         secureTextEntry
@@ -326,6 +342,8 @@ export default function SignUpScreen() {
 
       <Pressable
         testID="signup-email-submit"
+        accessibilityRole="button"
+        accessibilityLabel="Create account"
         style={({ pressed }) => [
           styles.button,
           { backgroundColor: colors.primary },
@@ -343,20 +361,26 @@ export default function SignUpScreen() {
           </Text>
         )}
       </Pressable>
+      </>}
+      {pendingSignup && <Pressable accessibilityRole="button" accessibilityLabel="Use a different account"
+        onPress={() => { clearPendingSignup(); router.replace("/(auth)/sign-in"); }} style={styles.linkRow}>
+        <Text style={[styles.link, { color: colors.primary }]}>Use a different account</Text>
+      </Pressable>}
 
       <View style={styles.linkRow}>
         <Text style={[styles.linkLabel, { color: colors.mutedForeground }]}>
           Already have an account?{" "}
         </Text>
-        <Link href="/(auth)/sign-in">
-          <Text style={[styles.link, { color: colors.primary }]}>Sign in</Text>
+        <Link href="/(auth)/sign-in" asChild>
+          <Pressable accessibilityRole="link" accessibilityLabel="Sign in" style={{ minHeight: 44, justifyContent: "center" }}>
+            <Text style={[styles.link, { color: colors.primary }]}>Sign in</Text>
+          </Pressable>
         </Link>
       </View>
 
       {/* Required for sign-up flows — Clerk's bot protection is enabled by default */}
       <View nativeID="clerk-captcha" />
     </KeyboardAwareScrollViewCompat>
-    </KeyboardAvoidingView>
   );
 }
 
@@ -409,7 +433,7 @@ const styles = StyleSheet.create({
   buttonDisabled: { opacity: 0.5 },
   buttonText: { fontFamily: fonts.subSemibold, fontSize: 16 },
   pressed: { opacity: 0.85 },
-  linkRow: { flexDirection: "row", justifyContent: "center", marginTop: 26 },
+  linkRow: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", marginTop: 26 },
   linkLabel: { fontFamily: fonts.body, fontSize: 14 },
   link: { fontFamily: fonts.bodySemibold, fontSize: 14 },
 });

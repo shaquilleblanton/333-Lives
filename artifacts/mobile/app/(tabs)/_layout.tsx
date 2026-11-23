@@ -117,6 +117,7 @@ function ClassicTabLayout() {
       <Tabs.Screen name="ai-chat"         options={{ href: null }} />
       <Tabs.Screen name="ai-coach"        options={{ href: null }} />
       <Tabs.Screen name="ai-affirmations" options={{ href: null }} />
+      <Tabs.Screen name="blocked-people"  options={{ href: null }} />
     </Tabs>
   );
 }

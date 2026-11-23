@@ -6,16 +6,20 @@ import {
   useDeletePerson,
   useGetRelationshipMoments,
   useCreateRelationshipMoment,
+  useDeleteRelationshipMoment,
   getGetPeopleQueryKey,
+  getGetPeopleRemindersQueryKey,
+  localDay,
+  parseLocalDay,
   getGetRelationshipMomentsQueryKey,
 } from "@workspace/api-client-react";
 import type { Person, RelationshipMoment } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { router } from "expo-router";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Dimensions,
   FlatList,
   KeyboardAvoidingView,
   Modal,
@@ -33,6 +37,8 @@ import { ErrorRetryView } from "@/components/ErrorRetryView";
 import { SignedImage } from "@/components/SignedImage";
 import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
+import { ScreenBackButton } from "@/components/ScreenBackButton";
+import { DateTimeField } from "@/components/DateTimeField";
 
 const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
 const WEB_BOTTOM_INSET = Platform.OS === "web" ? 100 : 0;
@@ -42,6 +48,15 @@ type Relationship = typeof RELATIONSHIPS[number];
 
 const MOMENT_TYPES = ["memory", "conversation", "promise", "milestone", "birthday", "gratitude", "other"] as const;
 type MomentType = typeof MOMENT_TYPES[number];
+
+/** Person dates are local calendar keys; year 1900 means "year unknown". */
+export function personDayLabel(value: string | null | undefined, opts: { withYear?: boolean } = {}): string | null {
+  if (!value) return null;
+  const d = parseLocalDay(value.slice(0, 10));
+  if (!d) return null;
+  const withYear = opts.withYear !== false && d.getFullYear() !== 1900;
+  return d.toLocaleDateString("en-US", withYear ? { month: "long", day: "numeric", year: "numeric" } : { month: "long", day: "numeric" });
+}
 
 function getInitials(name: string) {
   return name.split(" ").filter(Boolean).map(n => n[0]).join("").slice(0, 2).toUpperCase();
@@ -93,15 +108,30 @@ function PersonDetailModal({ person, onClose, onDeleted, onEdit }: { person: Per
   const qc = useQueryClient();
   const { data: moments = [], isLoading, isError, refetch: refetchMoments } = useGetRelationshipMoments(person.id);
   const createMoment = useCreateRelationshipMoment();
+  const deleteMoment = useDeleteRelationshipMoment();
   const deletePerson = useDeletePerson();
   const [showForm, setShowForm] = useState(false);
-  const [mDate, setMDate] = useState(new Date().toISOString().split("T")[0]);
+  const [mDate, setMDate] = useState(localDay());
   const [mType, setMType] = useState<MomentType>("memory");
   const [mTitle, setMTitle] = useState("");
   const [mDesc, setMDesc] = useState("");
 
   function invalidate() {
     qc.invalidateQueries({ queryKey: getGetRelationshipMomentsQueryKey(person.id) });
+    qc.invalidateQueries({ queryKey: getGetPeopleRemindersQueryKey() });
+  }
+
+  function confirmDeleteMoment(m: RelationshipMoment) {
+    Alert.alert("Delete this moment?", `"${m.title}" will be removed from ${person.name}'s timeline.`, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete", style: "destructive",
+        onPress: async () => {
+          try { await deleteMoment.mutateAsync({ personId: person.id, id: m.id }); invalidate(); }
+          catch { Alert.alert("Couldn't delete moment", "Please try again."); }
+        },
+      },
+    ]);
   }
 
   function confirmDelete() {
@@ -126,13 +156,13 @@ function PersonDetailModal({ person, onClose, onDeleted, onEdit }: { person: Per
       await createMoment.mutateAsync({ personId: person.id, data: { date: mDate, type: mType, title: mTitle.trim(), description: mDesc.trim() || undefined } as any });
       invalidate();
       setShowForm(false);
-      setMTitle(""); setMDesc("");
+      setMTitle(""); setMDesc(""); setMDate(localDay());
     } catch {
       Alert.alert("Couldn't save", "Please try again.");
     }
   }
 
-  const sorted = [...moments].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  const sorted = [...moments].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
 
   return (
     <Modal visible animationType="slide">
@@ -162,9 +192,19 @@ function PersonDetailModal({ person, onClose, onDeleted, onEdit }: { person: Per
                 />
               </View>
               {person.relationship ? <RelationshipBadge rel={person.relationship} /> : null}
-              {person.birthday ? (
-                <Text style={[styles.metaText, { color: colors.mutedForeground }]}>
-                  🎂 {new Date(person.birthday + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
+              {personDayLabel(person.birthday) ? (
+                <Text testID="text-person-birthday" style={[styles.metaText, { color: colors.mutedForeground }]}>
+                  Birthday · {personDayLabel(person.birthday)}
+                </Text>
+              ) : null}
+              {personDayLabel(person.anniversary) ? (
+                <Text testID="text-person-anniversary" style={[styles.metaText, { color: colors.mutedForeground }]}>
+                  {person.anniversaryLabel?.trim() || "Anniversary"} · {personDayLabel(person.anniversary)}
+                </Text>
+              ) : null}
+              {personDayLabel(person.lostDate) ? (
+                <Text testID="text-person-lost" style={[styles.metaText, { color: colors.primary, fontFamily: fonts.serifItalic }]}>
+                  In memory · {personDayLabel(person.lostDate)}
                 </Text>
               ) : null}
             </View>
@@ -173,6 +213,13 @@ function PersonDetailModal({ person, onClose, onDeleted, onEdit }: { person: Per
               <View style={[styles.infoCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
                 <Text style={[styles.infoLabel, { color: colors.mutedForeground }]}>WHO THEY ARE</Text>
                 <Text style={[styles.infoText, { color: colors.foreground }]}>{person.bio}</Text>
+              </View>
+            ) : null}
+
+            {person.note ? (
+              <View testID="text-person-note" style={[styles.infoCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <Text style={[styles.infoLabel, { color: colors.mutedForeground }]}>NOTES & MEMORIES</Text>
+                <Text style={[styles.infoText, { color: colors.foreground }]}>{person.note}</Text>
               </View>
             ) : null}
 
@@ -211,6 +258,7 @@ function PersonDetailModal({ person, onClose, onDeleted, onEdit }: { person: Per
                   placeholderTextColor={colors.mutedForeground + "99"}
                   style={[styles.input, { backgroundColor: colors.background, borderColor: colors.border, color: colors.foreground }]}
                 />
+                <DateTimeField mode="date" label="When" value={mDate} onChange={(v) => { if (v) setMDate(v); }} testID="input-moment-date" />
                 <View style={styles.pills}>
                   {MOMENT_TYPES.map(t => (
                     <Pressable key={t} onPress={() => setMType(t)}
@@ -259,10 +307,14 @@ function PersonDetailModal({ person, onClose, onDeleted, onEdit }: { person: Per
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.momentTitle, { color: colors.foreground }]}>{m.title}</Text>
                       <Text style={[styles.momentMeta, { color: colors.mutedForeground }]}>
-                        {m.type} · {new Date(m.date + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                        {m.type} · {parseLocalDay((m.date ?? "").slice(0, 10))?.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) ?? "Date unknown"}
                       </Text>
                       {m.description ? <Text style={[styles.momentDesc, { color: colors.mutedForeground }]}>{m.description}</Text> : null}
                     </View>
+                    <Pressable testID={`button-delete-moment-${m.id}`} onPress={() => confirmDeleteMoment(m)} accessibilityRole="button" accessibilityLabel={`Delete moment ${m.title}`}
+                      style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", marginTop: -10, marginRight: -10 }}>
+                      <Feather name="trash-2" size={14} color={colors.destructive} />
+                    </Pressable>
                   </View>
                 ))}
               </View>
@@ -272,6 +324,29 @@ function PersonDetailModal({ person, onClose, onDeleted, onEdit }: { person: Per
       </KeyboardAvoidingView>
     </Modal>
   );
+}
+
+type PersonDraft = {
+  name: string; relationship: Relationship; bio: string; note: string;
+  birthday: string | null; anniversary: string | null; anniversaryLabel: string;
+  inMemory: boolean; lostDate: string | null;
+};
+
+/** Empty optional fields are omitted on create and sent as null on edit only if they were previously set. */
+export function buildPersonPayload(existing: Person | null, d: PersonDraft): Record<string, unknown> {
+  const out: Record<string, unknown> = { name: d.name.trim(), relationship: d.relationship };
+  const put = (key: string, value: string | null | undefined, prev: string | null | undefined) => {
+    const v = value?.trim() ? value.trim() : null;
+    if (v) out[key] = v;
+    else if (existing && prev) out[key] = null;
+  };
+  put("bio", d.bio, existing?.bio);
+  put("note", d.note, existing?.note);
+  put("birthday", d.birthday, existing?.birthday);
+  put("anniversary", d.anniversary, existing?.anniversary);
+  put("anniversaryLabel", d.anniversary ? d.anniversaryLabel : null, existing?.anniversaryLabel);
+  put("lostDate", d.inMemory ? d.lostDate : null, existing?.lostDate);
+  return out;
 }
 
 function PersonFormModal({ visible, person, onClose, onSave, isSaving }: {
@@ -286,6 +361,11 @@ function PersonFormModal({ visible, person, onClose, onSave, isSaving }: {
   const [relationship, setRelationship] = useState<Relationship>((person?.relationship as Relationship) ?? "friend");
   const [bio, setBio] = useState(person?.bio ?? "");
   const [note, setNote] = useState(person?.note ?? "");
+  const [birthday, setBirthday] = useState<string | null>(person?.birthday?.slice(0, 10) ?? null);
+  const [anniversary, setAnniversary] = useState<string | null>(person?.anniversary?.slice(0, 10) ?? null);
+  const [anniversaryLabel, setAnniversaryLabel] = useState(person?.anniversaryLabel ?? "");
+  const [inMemory, setInMemory] = useState(!!person?.lostDate);
+  const [lostDate, setLostDate] = useState<string | null>(person?.lostDate?.slice(0, 10) ?? null);
 
   React.useEffect(() => {
     if (visible) {
@@ -293,14 +373,25 @@ function PersonFormModal({ visible, person, onClose, onSave, isSaving }: {
       setRelationship((person?.relationship as Relationship) ?? "friend");
       setBio(person?.bio ?? "");
       setNote(person?.note ?? "");
+      setBirthday(person?.birthday?.slice(0, 10) ?? null);
+      setAnniversary(person?.anniversary?.slice(0, 10) ?? null);
+      setAnniversaryLabel(person?.anniversaryLabel ?? "");
+      setInMemory(!!person?.lostDate);
+      setLostDate(person?.lostDate?.slice(0, 10) ?? null);
     }
   }, [visible, person]);
+
+  function submit() {
+    if (inMemory && !lostDate) { Alert.alert("Add a date", "Choose the date of passing to mark this person in memory."); return; }
+    onSave(buildPersonPayload(person, { name, relationship, bio, note, birthday, anniversary, anniversaryLabel, inMemory, lostDate }));
+  }
 
   return (
     <Modal visible={visible} transparent animationType="slide">
       <View style={{ flex: 1 }}>
         <Pressable style={styles.overlay} onPress={onClose} />
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"}>
+        <ScrollView style={{ maxHeight: Dimensions.get("window").height * 0.9 }} keyboardShouldPersistTaps="handled" bounces={false}>
         <View style={[styles.sheet, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Text style={[styles.sheetTitle, { color: colors.foreground }]}>{person ? "Edit Person" : "Add to My Circle"}</Text>
           <TextInput
@@ -338,8 +429,28 @@ function PersonFormModal({ visible, person, onClose, onSave, isSaving }: {
             numberOfLines={3}
             textAlignVertical="top"
           />
+          <DateTimeField mode="date" label="Birthday (optional)" placeholder="Not set" value={birthday} onChange={setBirthday} clearable maximumDate={new Date()} testID="input-person-birthday" />
+          <DateTimeField mode="date" label="Anniversary (optional)" placeholder="Not set" value={anniversary} onChange={setAnniversary} clearable testID="input-person-anniversary" />
+          {anniversary ? (
+            <TextInput
+              value={anniversaryLabel}
+              onChangeText={setAnniversaryLabel}
+              placeholder="What it marks (e.g. Wedding, Sobriety)"
+              placeholderTextColor={colors.mutedForeground + "99"}
+              style={[styles.input, { backgroundColor: colors.background, borderColor: colors.border, color: colors.foreground }]}
+            />
+          ) : null}
+          <Pressable testID="toggle-in-memory" onPress={() => setInMemory(v => !v)} accessibilityRole="checkbox" accessibilityState={{ checked: inMemory }}
+            style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44 }}>
+            <Feather name={inMemory ? "check-square" : "square"} size={18} color={inMemory ? colors.primary : colors.mutedForeground} />
+            <Text style={[styles.pillText, { color: inMemory ? colors.primary : colors.mutedForeground }]}>In memory</Text>
+          </Pressable>
+          {inMemory ? (
+            <DateTimeField mode="date" label="Date of passing" placeholder="Not set" value={lostDate} onChange={setLostDate} clearable maximumDate={new Date()} testID="input-person-lost" />
+          ) : null}
           <Pressable
-            onPress={() => onSave({ name: name.trim(), relationship, bio: bio.trim() || undefined, note: note.trim() || undefined })}
+            testID="button-save-person"
+            onPress={submit}
             disabled={!name.trim() || isSaving}
             style={({ pressed }) => [styles.saveBtn, { backgroundColor: colors.primary, opacity: !name.trim() || isSaving ? 0.5 : pressed ? 0.85 : 1 }]}
           >
@@ -348,6 +459,7 @@ function PersonFormModal({ visible, person, onClose, onSave, isSaving }: {
             )}
           </Pressable>
         </View>
+        </ScrollView>
         </KeyboardAvoidingView>
       </View>
     </Modal>
@@ -407,9 +519,7 @@ export default function PeopleScreen() {
         ListHeaderComponent={
           <View style={{ gap: 16, marginBottom: 4 }}>
             <View style={styles.pageHeader}>
-              <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={8}>
-                <Feather name="arrow-left" size={22} color={colors.foreground} />
-              </Pressable>
+              <ScreenBackButton />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.pageTitle, { color: colors.foreground }]}>My Circle</Text>
                 <Text style={[styles.pageSub, { color: colors.mutedForeground }]}>{(people ?? []).length} people in your life</Text>

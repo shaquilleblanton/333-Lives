@@ -41,11 +41,15 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { Link } from "wouter";
+import { HabitCheckControl } from "@/components/habit-check";
+import { useNow, isConflict, todayDependentKeys } from "@/lib/today";
+import { localDay, useGetHabits } from "@workspace/api-client-react";
 
 export default function Home() {
   const { data: dashboard, isLoading, isError, refetch } = useGetDashboard();
   const { data: todayEntry } = useGetTodayGratitudeEntry();
   const { data: todayAffirmation } = useGetTodayAffirmation();
+  const now = useNow();
 
   if (isError) {
     return (
@@ -85,7 +89,9 @@ export default function Home() {
           Good Day{dashboard.userName ? <>, <span className="text-primary">{dashboard.userName}</span></> : null}.
         </h1>
         <p className="text-muted-foreground font-subheading text-lg">
-          {format(new Date(), "EEEE, MMMM do")}
+          {format(now, "EEEE, MMMM do")}
+          <span className="mx-2 text-muted-foreground/50" aria-hidden="true">·</span>
+          <time dateTime={now.toISOString()} data-testid="text-live-clock">{format(now, "h:mm a")}</time>
         </p>
       </header>
 
@@ -151,6 +157,7 @@ export default function Home() {
             Growth
           </h2>
           <div className="space-y-6">
+            <TodayHabits />
             <div>
               <div className="flex justify-between text-sm mb-2 font-subheading text-muted-foreground">
                 <span>Daily Completion</span>
@@ -262,7 +269,7 @@ function TasksSummary() {
 
   const all = tasks ?? [];
   const active = all.filter((t) => !t.isCompleted);
-  const tk = format(new Date(), "yyyy-MM-dd");
+  const tk = localDay();
   const overdue = active.filter((t) => t.dueDate && t.dueDate < tk).length;
   const dueToday = active.filter((t) => t.dueDate === tk).length;
   const nextUp = active
@@ -847,8 +854,9 @@ function DailyIntentions({ intentions, streak }: { intentions: Intention[]; stre
   const total = sorted.length;
   const completed = sorted.filter((i) => i.isCompleted).length;
   // The 333 Method requires all three intentions to be set for the day.
-  const isSet = total >= 3;
-  const allDone = isSet && completed === total;
+  // One saved intention is enough to begin; the ring and streak still need all 3.
+  const isSet = total >= 1;
+  const allDone = total >= 3 && completed === total;
 
   // Orders (0..2) not yet taken by an existing intention — the slots left to fill.
   const usedOrders = new Set(sorted.map((i) => i.order));
@@ -860,23 +868,37 @@ function DailyIntentions({ intentions, streak }: { intentions: Intention[]; stre
     qc.invalidateQueries({ queryKey: getGetIntentionHistoryQueryKey() });
   }
 
-  async function handleSet(e: React.FormEvent) {
-    e.preventDefault();
-    const toCreate = freeOrders
-      .map((order, idx) => ({ order, text: (drafts[idx] ?? "").trim() }))
-      .filter((d) => d.text.length > 0);
-    // Enforce the full set: only save once every remaining slot is filled.
-    if (toCreate.length < missingCount) return;
+  const [savingSlots, setSavingSlots] = useState<Set<number>>(() => new Set());
+
+  function handleConflict(err: unknown): boolean {
+    if (!isConflict(err)) return false;
+    toast({
+      title: "A new day has started",
+      description: "That intention belongs to a past day, so it can't be changed. Showing Today now.",
+    });
+    for (const queryKey of todayDependentKeys()) qc.invalidateQueries({ queryKey });
+    return true;
+  }
+
+  /** Autosave a single intention slot (on blur, Enter, or Done). */
+  async function saveSlot(order: number): Promise<void> {
+    const text = (drafts[order] ?? "").trim();
+    if (!text || usedOrders.has(order) || savingSlots.has(order)) return;
+    setSavingSlots((s) => new Set(s).add(order));
     try {
-      await Promise.all(
-        toCreate.map((d) => createIntention.mutateAsync({ data: { text: d.text, order: d.order } }))
-      );
-      setDrafts(["", "", ""]);
-    } catch {
-      showError("We couldn't save your intentions. Please check your connection and try again.");
+      await createIntention.mutateAsync({ data: { text, order, date: localDay() } });
+      setDrafts((d) => d.map((v, idx) => (idx === order ? "" : v)));
+    } catch (err) {
+      if (!handleConflict(err)) showError("We couldn't save that intention. Please try again.");
     } finally {
+      setSavingSlots((s) => { const n = new Set(s); n.delete(order); return n; });
       invalidate();
     }
+  }
+
+  async function handleSet(e: React.FormEvent) {
+    e.preventDefault();
+    await Promise.all(freeOrders.map((o) => saveSlot(o)));
   }
 
   function toggle(intention: Intention) {
@@ -884,8 +906,9 @@ function DailyIntentions({ intentions, streak }: { intentions: Intention[]; stre
       { id: intention.id, data: { isCompleted: !intention.isCompleted } },
       {
         onSuccess: invalidate,
-        onError: () =>
-          showError("We couldn't update that intention. Please try again."),
+        onError: (err) => {
+          if (!handleConflict(err)) showError("We couldn't update that intention. Please try again.");
+        },
       }
     );
   }
@@ -913,8 +936,9 @@ function DailyIntentions({ intentions, streak }: { intentions: Intention[]; stre
           invalidate();
           cancelEdit();
         },
-        onError: () =>
-          showError("We couldn't save your changes. Please try again."),
+        onError: (err) => {
+          if (!handleConflict(err)) showError("We couldn't save your changes. Please try again.");
+        },
       }
     );
   }
@@ -928,8 +952,9 @@ function DailyIntentions({ intentions, streak }: { intentions: Intention[]; stre
           if (editingId === intention.id) cancelEdit();
           setConfirmingId((id) => (id === intention.id ? null : id));
         },
-        onError: () =>
-          showError("We couldn't remove that intention. Please try again."),
+        onError: (err) => {
+          if (!handleConflict(err)) showError("We couldn't remove that intention. Please try again.");
+        },
       }
     );
   }
@@ -947,8 +972,7 @@ function DailyIntentions({ intentions, streak }: { intentions: Intention[]; stre
   // ---- Setup state: the full set of three isn't in place yet ----
   if (!isSet) {
     const canSave =
-      !createIntention.isPending &&
-      drafts.slice(0, missingCount).every((d) => d.trim().length > 0);
+      savingSlots.size === 0 && drafts.some((d) => d.trim().length > 0);
     const placeholders = [
       "e.g. Call Mom and really listen",
       "e.g. Finish the proposal draft",
@@ -973,7 +997,7 @@ function DailyIntentions({ intentions, streak }: { intentions: Intention[]; stre
         </div>
         <p className="text-muted-foreground font-subheading text-sm mb-6 max-w-lg">
           {total === 0
-            ? "What are the three things that matter most today? Name all three, then move through your day with purpose."
+            ? "What are the three things that matter most today? Each one saves as you go — one is enough to begin."
             : `You've named ${total} of 3 — add the ${missingCount === 1 ? "last one" : "rest"} to begin your day.`}
         </p>
 
@@ -992,7 +1016,7 @@ function DailyIntentions({ intentions, streak }: { intentions: Intention[]; stre
                 </div>
               );
             }
-            const draftIdx = slot - total;
+            const draftIdx = slot;
             return (
               <div key={slot} className="flex items-center gap-3">
                 <span className="w-7 h-7 shrink-0 rounded-full border border-primary/30 text-primary/70 flex items-center justify-center font-serif text-sm">
@@ -1003,8 +1027,12 @@ function DailyIntentions({ intentions, streak }: { intentions: Intention[]; stre
                   onChange={(e) =>
                     setDrafts((d) => d.map((v, idx) => (idx === draftIdx ? e.target.value : v)))
                   }
+                  onBlur={() => void saveSlot(slot)}
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void saveSlot(slot); } }}
+                  aria-label={`Intention ${slot + 1}`}
+                  data-testid={`input-intention-${slot}`}
                   placeholder={placeholders[slot]}
-                  className="flex-1 bg-background/60 border border-border rounded-lg px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-primary transition-colors"
+                  className="flex-1 min-h-11 bg-background/60 border border-border rounded-lg px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-primary transition-colors"
                 />
               </div>
             );
@@ -1015,10 +1043,10 @@ function DailyIntentions({ intentions, streak }: { intentions: Intention[]; stre
               disabled={!canSave}
               className="inline-flex items-center gap-2 bg-primary hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed text-primary-foreground font-subheading text-sm rounded-full px-6 py-2.5 transition-colors"
             >
-              {createIntention.isPending ? (
-                <><Loader2 className="w-4 h-4 animate-spin" /> Setting...</>
+              {savingSlots.size > 0 ? (
+                <><Loader2 className="w-4 h-4 animate-spin" /> Saving...</>
               ) : (
-                <>Set My Intentions <ArrowRight className="w-4 h-4" /></>
+                <>Done <ArrowRight className="w-4 h-4" /></>
               )}
             </button>
           </div>
@@ -1052,9 +1080,9 @@ function DailyIntentions({ intentions, streak }: { intentions: Intention[]; stre
 
       <div className="flex flex-col sm:flex-row items-center gap-8">
         <div className="flex flex-col items-center gap-3">
-          <CompletionRing completed={completed} total={total} />
+          <CompletionRing completed={completed} total={Math.max(3, total)} />
           <p className="text-xs font-subheading text-muted-foreground uppercase tracking-wider">
-            {allDone ? "All complete" : `${completed} of ${total} done`}
+            {allDone ? "All complete" : `${completed} of 3 done`}
           </p>
         </div>
 
@@ -1085,14 +1113,14 @@ function DailyIntentions({ intentions, streak }: { intentions: Intention[]; stre
                     onClick={() => saveEdit(intention)}
                     disabled={isBusy}
                     aria-label="Save intention"
-                    className="shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-primary hover:bg-primary/15 disabled:opacity-40 transition-colors"
+                    className="shrink-0 min-w-11 min-h-11 rounded-full flex items-center justify-center text-primary hover:bg-primary/15 disabled:opacity-40 transition-colors"
                   >
                     {isBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
                   </button>
                   <button
                     onClick={cancelEdit}
                     aria-label="Cancel edit"
-                    className="shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-muted-foreground hover:bg-muted/40 transition-colors"
+                    className="shrink-0 min-w-11 min-h-11 rounded-full flex items-center justify-center text-muted-foreground hover:bg-muted/40 transition-colors"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -1107,7 +1135,9 @@ function DailyIntentions({ intentions, streak }: { intentions: Intention[]; stre
               >
                 <button
                   onClick={() => toggle(intention)}
-                  className="flex items-start gap-3 flex-1 text-left"
+                  aria-pressed={intention.isCompleted}
+                  aria-label={`${intention.isCompleted ? "Mark not done" : "Mark done"}: ${intention.text}`}
+                  className="flex items-start gap-3 flex-1 min-h-11 text-left"
                 >
                   <div className={cn("mt-0.5 transition-colors", intention.isCompleted ? "text-primary" : "text-muted-foreground group-hover:text-primary/70")}>
                     {intention.isCompleted ? <CheckCircle2 className="w-5 h-5" /> : <Circle className="w-5 h-5" />}
@@ -1124,7 +1154,7 @@ function DailyIntentions({ intentions, streak }: { intentions: Intention[]; stre
                       disabled={isBusy}
                       autoFocus
                       aria-label="Confirm remove intention"
-                      className="inline-flex items-center gap-1 h-8 px-3 rounded-full text-xs font-subheading bg-destructive/15 text-destructive hover:bg-destructive/25 disabled:opacity-40 transition-colors"
+                      className="inline-flex items-center gap-1 min-h-11 px-3 rounded-full text-xs font-subheading bg-destructive/15 text-destructive hover:bg-destructive/25 disabled:opacity-40 transition-colors"
                     >
                       {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
                       Confirm
@@ -1133,26 +1163,28 @@ function DailyIntentions({ intentions, streak }: { intentions: Intention[]; stre
                       onClick={() => setConfirmingId(null)}
                       disabled={isBusy}
                       aria-label="Cancel remove intention"
-                      className="inline-flex items-center h-8 px-3 rounded-full text-xs font-subheading text-muted-foreground hover:bg-muted/40 disabled:opacity-40 transition-colors"
+                      className="inline-flex items-center min-h-11 px-3 rounded-full text-xs font-subheading text-muted-foreground hover:bg-muted/40 disabled:opacity-40 transition-colors"
                     >
                       Cancel
                     </button>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                  <div className="flex items-center gap-1 shrink-0">
                     <button
                       onClick={() => startEdit(intention)}
                       disabled={isBusy}
-                      aria-label="Edit intention"
-                      className="w-8 h-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-primary/10 disabled:opacity-40 transition-colors"
+                      aria-label={`Edit intention: ${intention.text}`}
+                      data-testid={`button-edit-intention-${intention.id}`}
+                      className="min-w-11 min-h-11 rounded-full flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-primary/10 disabled:opacity-40 transition-colors"
                     >
                       <Pencil className="w-4 h-4" />
                     </button>
                     <button
                       onClick={() => setConfirmingId(intention.id)}
                       disabled={isBusy}
-                      aria-label="Remove intention"
-                      className="w-8 h-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 disabled:opacity-40 transition-colors"
+                      aria-label={`Remove intention: ${intention.text}`}
+                      data-testid={`button-remove-intention-${intention.id}`}
+                      className="min-w-11 min-h-11 rounded-full flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 disabled:opacity-40 transition-colors"
                     >
                       {isBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
                     </button>
@@ -1161,6 +1193,24 @@ function DailyIntentions({ intentions, streak }: { intentions: Intention[]; stre
               </div>
             );
           })}
+
+          {freeOrders.map((slot) => (
+            <div key={`free-${slot}`} className="flex items-center gap-3 p-3">
+              <Circle className="w-5 h-5 text-muted-foreground/50 shrink-0" aria-hidden="true" />
+              <input
+                value={drafts[slot] ?? ""}
+                onChange={(e) => setDrafts((d) => d.map((v, idx) => (idx === slot ? e.target.value : v)))}
+                onBlur={() => void saveSlot(slot)}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void saveSlot(slot); } }}
+                aria-label={`Intention ${slot + 1}`}
+                data-testid={`input-intention-${slot}`}
+                placeholder={`Add intention ${slot + 1}`}
+                disabled={savingSlots.has(slot)}
+                className="flex-1 min-h-11 bg-background/60 border border-border rounded-lg px-3 text-base text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-primary transition-colors"
+              />
+              {savingSlots.has(slot) && <Loader2 className="w-4 h-4 animate-spin text-primary" aria-label="Saving" />}
+            </div>
+          ))}
 
           {allDone && (
             <div className="flex items-center gap-2 pt-3 mt-1 border-t border-primary/15 text-primary">
@@ -1173,5 +1223,22 @@ function DailyIntentions({ intentions, streak }: { intentions: Intention[]; stre
         </div>
       </div>
     </section>
+  );
+}
+
+function TodayHabits() {
+  const { data: habits, isLoading, isError, refetch } = useGetHabits();
+  if (isLoading) return <Skeleton className="h-24 w-full rounded-xl bg-muted/30" />;
+  if (isError) return <ErrorRetryView title="Couldn't load habits" onRetry={() => refetch()} />;
+  if (!habits?.length) return null;
+  return (
+    <ul className="space-y-3" aria-label="Today's habits">
+      {habits.map((h) => (
+        <li key={h.id} className="space-y-1.5" data-testid={`row-today-habit-${h.id}`}>
+          <p className="text-sm font-subheading text-foreground">{h.name}</p>
+          <HabitCheckControl habit={h} compact />
+        </li>
+      ))}
+    </ul>
   );
 }

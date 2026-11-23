@@ -3,14 +3,20 @@ import {
   useGetEvents,
   useCreateEvent,
   useDeleteEvent,
+  useUpdateEvent,
   getGetEventsQueryKey,
+  localDay,
+  localDateTime,
+  parseLocalDay,
+  parseLocalDateTime,
 } from "@workspace/api-client-react";
+import type { CalendarEvent } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { router } from "expo-router";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Dimensions,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -27,6 +33,8 @@ import { ErrorRetryView } from "@/components/ErrorRetryView";
 import { fonts } from "@/constants/fonts";
 import { eventTypeColors, windowTypeColors } from "@/constants/colors";
 import { useColors } from "@/hooks/useColors";
+import { ScreenBackButton } from "@/components/ScreenBackButton";
+import { DateTimeField } from "@/components/DateTimeField";
 
 const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
 const WEB_BOTTOM_INSET = Platform.OS === "web" ? 100 : 0;
@@ -83,7 +91,7 @@ function CalendarGrid({ year, month, events, onDaySelect, selectedDay }: {
 
   function dayEvents(d: number) {
     const dateStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-    return events.filter(e => e.startTime?.startsWith(dateStr));
+    return events.filter(e => eventStartKey(e.startTime) === dateStr);
   }
 
   return (
@@ -131,152 +139,75 @@ function CalendarGrid({ year, month, events, onDaySelect, selectedDay }: {
   );
 }
 
-/** Parse flexible date strings into a Date object (noon local time).
- *  Accepts: YYYY-MM-DD, M/D, M/D/YYYY, M-D, "April 8", "Apr 8", etc.
- */
-function parseFlexibleDate(raw: string): Date | null {
-  const s = raw.trim();
-  if (!s) return null;
-
-  // YYYY-MM-DD
-  if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(s)) {
-    const d = new Date(s + "T12:00:00");
-    return isNaN(d.getTime()) ? null : d;
-  }
-
-  const now = new Date();
-  const year = now.getFullYear();
-
-  // M/D or M/D/YYYY
-  const slashMatch = s.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/);
-  if (slashMatch) {
-    const m = parseInt(slashMatch[1], 10) - 1;
-    const d = parseInt(slashMatch[2], 10);
-    const y = slashMatch[3] ? parseInt(slashMatch[3], 10) : year;
-    const date = new Date(y, m, d, 12, 0, 0);
-    return isNaN(date.getTime()) ? null : date;
-  }
-
-  // M-D (e.g. "4-8")
-  const dashMatch = s.match(/^(\d{1,2})-(\d{1,2})$/);
-  if (dashMatch) {
-    const m = parseInt(dashMatch[1], 10) - 1;
-    const d = parseInt(dashMatch[2], 10);
-    const date = new Date(year, m, d, 12, 0, 0);
-    return isNaN(date.getTime()) ? null : date;
-  }
-
-  // "April 8" / "Apr 8" / "8 April"
-  const monthNames = ["january","february","march","april","may","june","july","august","september","october","november","december"];
-  const wordMatch = s.match(/^([a-z]+)\s+(\d{1,2})$/i) || s.match(/^(\d{1,2})\s+([a-z]+)$/i);
-  if (wordMatch) {
-    const part1 = wordMatch[1], part2 = wordMatch[2];
-    let monthIdx = -1, dayNum = -1;
-    // Which is the month word?
-    const tryMonth = (w: string) => monthNames.findIndex(mn => mn.startsWith(w.toLowerCase().slice(0, 3)));
-    if (isNaN(Number(part1))) { monthIdx = tryMonth(part1); dayNum = parseInt(part2, 10); }
-    else { dayNum = parseInt(part1, 10); monthIdx = tryMonth(part2); }
-    if (monthIdx >= 0 && dayNum > 0) {
-      const date = new Date(year, monthIdx, dayNum, 12, 0, 0);
-      return isNaN(date.getTime()) ? null : date;
-    }
-  }
-
-  return null;
+export function eventStartKey(startTime: string | null | undefined): string | null {
+  if (!startTime) return null;
+  const d = new Date(startTime);
+  return Number.isNaN(d.getTime()) ? null : localDay(d);
 }
 
-/** Parse a time string like "9", "9:30", "9:30 AM", "21:30" → { hours, minutes } or null */
-function parseTime(raw: string): { hours: number; minutes: number } | null {
-  const s = raw.trim().toUpperCase();
-  if (!s) return null;
-  const match = s.match(/^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?$/);
-  if (!match) return null;
-  let hours = parseInt(match[1], 10);
-  const minutes = match[2] ? parseInt(match[2], 10) : 0;
-  const period = match[3];
-  if (period === "PM" && hours < 12) hours += 12;
-  if (period === "AM" && hours === 12) hours = 0;
-  if (hours > 23 || minutes > 59) return null;
-  return { hours, minutes };
+function defaultStart(dayKey: string | null): string {
+  const base = (dayKey && parseLocalDay(dayKey)) || new Date();
+  base.setHours(9, 0, 0, 0);
+  return localDateTime(base);
 }
 
-function AddEventModal({ visible, onClose, onSave, isSaving }: {
+export function EventModal({ visible, event, initialDay, onClose, onSave, isSaving }: {
   visible: boolean;
+  event: CalendarEvent | null;
+  initialDay: string | null;
   onClose: () => void;
   onSave: (data: any) => void;
   isSaving: boolean;
 }) {
   const colors = useColors();
   const [title, setTitle] = useState("");
-  const [date, setDate] = useState("");
-  const [time, setTime] = useState("");
+  const [start, setStart] = useState<string>(defaultStart(null));
   const [type, setType] = useState<EventType>("event");
   const [windowType, setWindowType] = useState<WindowType>("scheduled");
   const [description, setDescription] = useState("");
 
-  function reset() {
-    setTitle(""); setDate(""); setTime("");
-    setType("event"); setWindowType("scheduled"); setDescription("");
-  }
+  React.useEffect(() => {
+    if (!visible) return;
+    setTitle(event?.title ?? "");
+    const d = event ? new Date(event.startTime) : null;
+    setStart(d && !Number.isNaN(d.getTime()) ? localDateTime(d) : defaultStart(initialDay));
+    setType(((event?.type as EventType) ?? "event"));
+    setWindowType(((event?.windowType as WindowType) ?? "scheduled"));
+    setDescription(event?.description ?? "");
+  }, [visible, event, initialDay]);
 
   function submit() {
     if (!title.trim()) return;
-
-    // Parse date — fall back to today if blank
-    let dateObj: Date;
-    if (!date.trim()) {
-      dateObj = new Date();
-      dateObj.setHours(9, 0, 0, 0);
-    } else {
-      const parsed = parseFlexibleDate(date);
-      if (!parsed) {
-        Alert.alert("Invalid date", "Try formats like 4/8, Apr 8, or 2025-04-08.");
-        return;
-      }
-      dateObj = parsed;
+    const dateObj = parseLocalDateTime(start);
+    if (!dateObj) { Alert.alert("Choose a date", "Pick a date and time for this event."); return; }
+    // Keep an existing event's duration when editing; default to one hour.
+    let durationMs = 60 * 60 * 1000;
+    if (event?.endTime) {
+      const diff = new Date(event.endTime).getTime() - new Date(event.startTime).getTime();
+      if (Number.isFinite(diff) && diff > 0) durationMs = diff;
     }
-
-    // Parse time — fall back to 9:00 AM if blank
-    if (time.trim()) {
-      const t = parseTime(time);
-      if (!t) {
-        Alert.alert("Invalid time", "Try formats like 9:30, 2:00 PM, or 14:30.");
-        return;
-      }
-      dateObj.setHours(t.hours, t.minutes, 0, 0);
-    } else {
-      dateObj.setHours(9, 0, 0, 0);
-    }
-
     onSave({
       title: title.trim(),
       type,
       windowType,
       startTime: dateObj.toISOString(),
-      endTime: new Date(dateObj.getTime() + 60 * 60 * 1000).toISOString(),
+      endTime: new Date(dateObj.getTime() + durationMs).toISOString(),
       description: description.trim() || undefined,
     });
-    reset();
   }
 
   return (
-    <Modal visible={visible} transparent animationType="slide">
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={{ flex: 1 }}>
-        <Pressable style={styles.overlay} onPress={() => { reset(); onClose(); }} />
+        <Pressable style={styles.overlay} onPress={onClose} accessibilityLabel="Close" />
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"}>
+        <ScrollView style={{ maxHeight: Dimensions.get("window").height * 0.9 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 0 }}>
         <View style={[styles.sheet, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Text style={[styles.sheetTitle, { color: colors.foreground }]}>New Event</Text>
-          <TextInput value={title} onChangeText={setTitle} placeholder="What's happening?" placeholderTextColor={colors.mutedForeground + "99"} autoFocus
+          <Text style={[styles.sheetTitle, { color: colors.foreground }]}>{event ? "Edit Event" : "New Event"}</Text>
+          <TextInput testID="input-event-title" value={title} onChangeText={setTitle} placeholder="What's happening?" placeholderTextColor={colors.mutedForeground + "99"} autoFocus={!event}
             style={[styles.input, { backgroundColor: colors.background, borderColor: colors.border, color: colors.foreground }]} />
 
-          {/* Date + Time row */}
-          <View style={{ flexDirection: "row", gap: 10 }}>
-            <TextInput value={date} onChangeText={setDate} placeholder="Date (e.g. 4/8 or Apr 8)" placeholderTextColor={colors.mutedForeground + "99"}
-              style={[styles.input, { flex: 3, backgroundColor: colors.background, borderColor: colors.border, color: colors.foreground }]} />
-            <TextInput value={time} onChangeText={setTime} placeholder="Time (e.g. 9:30)" placeholderTextColor={colors.mutedForeground + "99"}
-              keyboardType="numbers-and-punctuation"
-              style={[styles.input, { flex: 2, backgroundColor: colors.background, borderColor: colors.border, color: colors.foreground }]} />
-          </View>
+          <DateTimeField mode="datetime" label="Date and time" value={start} onChange={(v) => { if (v) setStart(v); }} testID="input-event-start" />
 
           {/* Event type */}
           <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>Type</Text>
@@ -316,11 +247,12 @@ function AddEventModal({ visible, onClose, onSave, isSaving }: {
           <TextInput value={description} onChangeText={setDescription} placeholder="Details (optional)" placeholderTextColor={colors.mutedForeground + "99"} multiline numberOfLines={3} textAlignVertical="top"
             style={[styles.input, { minHeight: 70, textAlignVertical: "top", backgroundColor: colors.background, borderColor: colors.border, color: colors.foreground }]} />
 
-          <Pressable onPress={submit} disabled={!title.trim() || !date.trim() || isSaving}
-            style={[styles.saveBtn, { backgroundColor: colors.primary, opacity: !title.trim() || !date.trim() || isSaving ? 0.5 : 1 }]}>
-            {isSaving ? <ActivityIndicator color={colors.primaryForeground} size="small" /> : <Text style={[styles.saveBtnText, { color: colors.primaryForeground }]}>Add Event</Text>}
+          <Pressable testID="button-save-event" onPress={submit} disabled={!title.trim() || isSaving}
+            style={[styles.saveBtn, { backgroundColor: colors.primary, opacity: !title.trim() || isSaving ? 0.5 : 1 }]}>
+            {isSaving ? <ActivityIndicator color={colors.primaryForeground} size="small" /> : <Text style={[styles.saveBtnText, { color: colors.primaryForeground }]}>{event ? "Save Changes" : "Add Event"}</Text>}
           </Pressable>
         </View>
+        </ScrollView>
         </KeyboardAvoidingView>
       </View>
     </Modal>
@@ -334,7 +266,9 @@ export default function CalendarScreen() {
   const { data: events, isLoading, isError, refetch, isRefetching } = useGetEvents();
   const createEvent = useCreateEvent();
   const deleteEvent = useDeleteEvent();
+  const updateEvent = useUpdateEvent();
   const [addOpen, setAddOpen] = useState(false);
+  const [editing, setEditing] = useState<CalendarEvent | null>(null);
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
 
   const today = new Date();
@@ -354,10 +288,16 @@ export default function CalendarScreen() {
 
   function invalidate() { qc.invalidateQueries({ queryKey: getGetEventsQueryKey() }); }
 
-  async function handleCreate(data: any) {
-    try { await createEvent.mutateAsync({ data }); invalidate(); setAddOpen(false); }
+  async function handleSave(data: any) {
+    try {
+      if (editing) await updateEvent.mutateAsync({ id: editing.id, data });
+      else await createEvent.mutateAsync({ data });
+      invalidate(); setAddOpen(false); setEditing(null);
+    }
     catch { Alert.alert("Couldn't save event", "Please try again."); }
   }
+  function openCreate() { setEditing(null); setAddOpen(true); }
+  function openEdit(e: CalendarEvent) { setEditing(e); setAddOpen(true); }
 
   function confirmDelete(id: number, title: string) {
     Alert.alert("Delete event?", `"${title}" will be removed.`, [
@@ -377,9 +317,9 @@ export default function CalendarScreen() {
     : null;
 
   const dayEvents = selectedDateStr
-    ? (events ?? []).filter(e => e.startTime?.startsWith(selectedDateStr))
+    ? (events ?? []).filter(e => eventStartKey(e.startTime) === selectedDateStr)
     : (events ?? [])
-        .filter(e => new Date(e.startTime) >= new Date(today.setHours(0, 0, 0, 0)))
+        .filter(e => (eventStartKey(e.startTime) ?? "") >= localDay())
         .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
         .slice(0, 8);
 
@@ -400,14 +340,12 @@ export default function CalendarScreen() {
         refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={colors.primary} />}
       >
         <View style={styles.pageHeader}>
-          <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={8}>
-            <Feather name="arrow-left" size={22} color={colors.foreground} />
-          </Pressable>
+          <ScreenBackButton />
           <View style={{ flex: 1 }}>
             <Text style={[styles.pageTitle, { color: colors.foreground }]}>Schedule</Text>
             <Text style={[styles.pageSub, { color: colors.mutedForeground }]}>Your time, carefully arranged.</Text>
           </View>
-          <Pressable onPress={() => setAddOpen(true)} style={[styles.addBtn, { backgroundColor: colors.primary }]}>
+          <Pressable onPress={openCreate} accessibilityLabel="Add event" style={[styles.addBtn, { backgroundColor: colors.primary }]}>
             <Feather name="plus" size={20} color={colors.primaryForeground} />
           </Pressable>
         </View>
@@ -476,7 +414,10 @@ export default function CalendarScreen() {
                         <Feather name={WtIcon} size={9} color={wtColor} />
                         <Text style={[styles.typeText, { color: wtColor }]}>{WINDOW_TYPE_LABELS[wt]}</Text>
                       </View>
-                      <Pressable onPress={() => confirmDelete(e.id, e.title)} hitSlop={8}>
+                      <Pressable testID={`button-edit-event-${e.id}`} onPress={() => openEdit(e)} hitSlop={12} accessibilityLabel={`Edit ${e.title}`}>
+                        <Feather name="edit-2" size={14} color={colors.mutedForeground} />
+                      </Pressable>
+                      <Pressable onPress={() => confirmDelete(e.id, e.title)} hitSlop={12} accessibilityLabel={`Delete ${e.title}`}>
                         <Feather name="trash-2" size={14} color={colors.destructive} />
                       </Pressable>
                     </View>
@@ -488,7 +429,7 @@ export default function CalendarScreen() {
         </View>
       </ScrollView>
 
-      <AddEventModal visible={addOpen} onClose={() => setAddOpen(false)} onSave={handleCreate} isSaving={createEvent.isPending} />
+      <EventModal visible={addOpen} event={editing} initialDay={selectedDateStr} onClose={() => { setAddOpen(false); setEditing(null); }} onSave={handleSave} isSaving={createEvent.isPending || updateEvent.isPending} />
     </View>
   );
 }

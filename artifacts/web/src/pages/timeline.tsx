@@ -21,7 +21,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { SignedImg, openSignedMedia } from "@/components/signed-media";
+import { SignedImg, SignedAudio, openSignedMedia } from "@/components/signed-media";
+import { ApproxDateInput } from "@/components/approx-date-input";
 import {
   Plus, Pencil, Trash2, Loader2, GraduationCap, Briefcase, Users,
   Heart, Home, Plane, CloudRain, Trophy, Handshake, Sparkles, Circle,
@@ -282,13 +283,13 @@ export default function Timeline() {
                                   </div>
                                 </div>
                                 <div className="flex items-center gap-1 shrink-0">
-                                  <button onClick={() => setExpandedId(isExpanded ? null : event.id)} className="text-muted-foreground hover:text-foreground p-1.5 rounded-lg hover:bg-muted/50 transition-colors">
+                                  <button onClick={() => setExpandedId(isExpanded ? null : event.id)} aria-expanded={isExpanded} aria-label={`${isExpanded ? "Collapse" : "Expand"} ${event.title}`} className="min-w-11 min-h-11 flex items-center justify-center text-muted-foreground hover:text-foreground p-1.5 rounded-lg hover:bg-muted/50 transition-colors">
                                     {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                                   </button>
-                                  <button onClick={() => openEdit(event)} className="text-muted-foreground hover:text-primary p-1.5 rounded-lg hover:bg-muted/50 transition-colors">
+                                  <button onClick={() => openEdit(event)} aria-label={`Edit ${event.title}`} className="min-w-11 min-h-11 flex items-center justify-center text-muted-foreground hover:text-primary p-1.5 rounded-lg hover:bg-muted/50 transition-colors">
                                     <Pencil className="w-4 h-4" />
                                   </button>
-                                  <button onClick={() => handleDelete(event.id)} className="text-muted-foreground hover:text-destructive p-1.5 rounded-lg hover:bg-muted/50 transition-colors">
+                                  <button onClick={() => handleDelete(event.id)} aria-label={`Delete ${event.title}`} className="min-w-11 min-h-11 flex items-center justify-center text-muted-foreground hover:text-destructive p-1.5 rounded-lg hover:bg-muted/50 transition-colors">
                                     <Trash2 className="w-4 h-4" />
                                   </button>
                                 </div>
@@ -346,14 +347,39 @@ function MediaThumbnail({ media, eventId, index, large }: { media: MediaAttachme
   const iconSize = large ? "w-6 h-6" : "w-4 h-4";
   const ref = { resource: "life-event" as const, id: eventId, index };
   const open = () => { void openSignedMedia(media.accessUrl, media.objectPath, ref); };
+  const [viewing, setViewing] = useState(false);
 
   if (media.type === "photo") {
     return (
-      <button type="button" onClick={open} data-testid={`timeline-media-${eventId}-${index}`}
-        className={cn(size, "rounded-lg overflow-hidden border border-border/50 shrink-0 bg-muted/40 block")} title={media.name}>
-        <SignedImg accessUrl={media.accessUrl} legacyPath={media.objectPath} mediaRef={ref} alt={media.name} className="w-full h-full object-cover"
-          fallback={<FileText className={cn(iconSize, "m-auto text-muted-foreground")} />} />
-      </button>
+      <>
+        <button type="button" onClick={() => setViewing(true)} data-testid={`timeline-media-${eventId}-${index}`}
+          aria-label={`View photo ${media.name}`}
+          className={cn(size, "rounded-lg overflow-hidden border border-border/50 shrink-0 bg-muted/40 block min-w-11 min-h-11")} title={media.name}>
+          <SignedImg accessUrl={media.accessUrl} legacyPath={media.objectPath} mediaRef={ref} alt={media.name} className="w-full h-full object-cover"
+            fallback={<FileText className={cn(iconSize, "m-auto text-muted-foreground")} />} />
+        </button>
+        <Dialog open={viewing} onOpenChange={setViewing}>
+          <DialogContent className="max-w-3xl">
+            <DialogHeader><DialogTitle className="font-serif text-base">{media.name}</DialogTitle></DialogHeader>
+            {viewing && (
+              <SignedImg accessUrl={media.accessUrl} legacyPath={media.objectPath} mediaRef={ref} alt={media.name}
+                className="w-full max-h-[75vh] object-contain rounded-lg" data-testid={`img-viewer-${eventId}-${index}`}
+                fallback={<p className="text-sm text-muted-foreground">This photo couldn't be loaded.</p>} />
+            )}
+          </DialogContent>
+        </Dialog>
+      </>
+    );
+  }
+
+  if (media.type === "voice" && large) {
+    return (
+      <div className="flex flex-col gap-1 min-w-[220px]" data-testid={`timeline-voice-${eventId}-${index}`}>
+        <span className="text-xs font-subheading text-muted-foreground flex items-center gap-1"><Mic className="w-3 h-3" />{media.name}</span>
+        <SignedAudio controls preload="none" accessUrl={media.accessUrl} legacyPath={media.objectPath} mediaRef={ref}
+          aria-label={`Play voice note ${media.name}`} className="w-full h-11"
+          fallback={<p className="text-xs text-muted-foreground">Voice note unavailable.</p>} />
+      </div>
     );
   }
 
@@ -565,16 +591,8 @@ function EventFormDialog({ open, onOpenChange, editingEvent }: {
           {/* Date */}
           <div className="space-y-2">
             <label className="text-sm font-subheading text-muted-foreground">Date</label>
-            <div className="flex items-center gap-3">
-              <Input value={date} onChange={(e) => setDate(e.target.value)} className="bg-card border-border flex-1" placeholder={approximateDate ? "YYYY-MM or YYYY" : "YYYY-MM-DD"} required />
-              <label className="flex items-center gap-2 text-sm font-subheading text-muted-foreground cursor-pointer whitespace-nowrap">
-                <input type="checkbox" checked={approximateDate} onChange={(e) => setApproximateDate(e.target.checked)} className="rounded border-border" />
-                Approximate
-              </label>
-            </div>
-            <p className="text-xs text-muted-foreground/70 font-subheading">
-              {approximateDate ? 'Use "2005-06" for month/year, or "2005" for year only' : 'Use "2005-06-15" for a specific date'}
-            </p>
+            <ApproxDateInput value={date} approximate={approximateDate}
+              onChange={(v, approx) => { setDate(v); setApproximateDate(approx); }} />
           </div>
 
           {/* Description */}

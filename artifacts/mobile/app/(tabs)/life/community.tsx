@@ -6,21 +6,24 @@ import {
   useDeleteCommunityEvent,
   useRespondToCommunityEvent,
   getGetCommunityEventsQueryKey,
+  parseLocalDay,
+  parseLocalDateTime,
 } from "@workspace/api-client-react";
 // ↑ getGetCommunityEventsQueryKey used for all invalidations — do not use hardcoded string keys
 import type { CommunityEvent } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { router } from "expo-router";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Dimensions,
   FlatList,
   KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -30,6 +33,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ErrorRetryView } from "@/components/ErrorRetryView";
 import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
+import { ScreenBackButton } from "@/components/ScreenBackButton";
+import { DateTimeField, formatFieldValue } from "@/components/DateTimeField";
 import { statusColors } from "@/constants/colors";
 
 const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
@@ -55,6 +60,21 @@ const WINDOW_TYPE_DESC: Record<WindowType, string> = {
   scheduled: "Already committed",
 };
 
+/** Legacy rows hold "HH:MM"; new rows hold ISO instants. Returns local "HH:MM" or null. */
+export function communityTimeToLocal(value: string | null | undefined): string | null {
+  if (!value) return null;
+  if (/^\d{2}:\d{2}$/.test(value)) return value;
+  const d = new Date(value);
+  if (isNaN(d.getTime())) return null;
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+/** Local date + "HH:MM" -> ISO instant (server requires date-time). */
+export function communityTimeToIso(day: string, time: string | null): string | undefined {
+  if (!time) return undefined;
+  const d = parseLocalDateTime(`${day}T${time}`);
+  return d ? d.toISOString() : undefined;
+}
+
 const CATEGORIES = ["graduation", "cookout", "reunion", "sporting_event", "birthday", "wedding", "open_day", "request", "other"] as const;
 type EventCategory = typeof CATEGORIES[number];
 
@@ -79,7 +99,7 @@ const CATEGORY_LABELS: Record<EventCategory, string> = {
   wedding: "Wedding",
   open_day: "Open Day",
   request: "Request",
-  other: "Event",
+  other: "Other",
 };
 
 function WindowTypePill({ wt, colors }: { wt: WindowType; colors: any }) {
@@ -105,9 +125,11 @@ function EventCard({ event, onRespond, onEdit, onDelete }: {
   const isLocked = wt === "locked";
 
   const icon = isLocked ? "lock" : CATEGORY_ICONS[(event.category as EventCategory)] ?? "calendar";
-  const label = isLocked ? "Blocked Time" : CATEGORY_LABELS[(event.category as EventCategory)] ?? "Event";
-  const startDate = event.startDate ? new Date(event.startDate + "T12:00:00") : new Date();
-  const dateStr = startDate.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  const label = isLocked ? "Blocked Time" : CATEGORY_LABELS[(event.category as EventCategory)] ?? "Other";
+  const startDate = (event.startDate && parseLocalDay(event.startDate.slice(0, 10))) || null;
+  const st = communityTimeToLocal(event.startTime), et = communityTimeToLocal(event.endTime);
+  const timeLabel = st ? `${formatFieldValue("time", st)}${et ? ` – ${formatFieldValue("time", et)}` : ""}` : null;
+  const dateStr = (startDate ? startDate.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) : "Date not set") + (timeLabel ? ` · ${timeLabel}` : "");
   const dotColor = wt === "open" ? statusColors.open : wt === "locked" ? statusColors.locked : colors.primary;
 
   return (
@@ -128,11 +150,11 @@ function EventCard({ event, onRespond, onEdit, onDelete }: {
           <WindowTypePill wt={wt} colors={colors} />
           {!isLocked && (
             <>
-              <Pressable onPress={onEdit} hitSlop={8}><Feather name="edit-2" size={14} color={colors.mutedForeground} /></Pressable>
-              <Pressable onPress={onDelete} hitSlop={8}><Feather name="trash-2" size={14} color={colors.destructive} /></Pressable>
+              <Pressable onPress={onEdit} hitSlop={12} accessibilityLabel="Edit event"><Feather name="edit-2" size={14} color={colors.mutedForeground} /></Pressable>
+              <Pressable onPress={onDelete} hitSlop={12} accessibilityLabel="Delete event"><Feather name="trash-2" size={14} color={colors.destructive} /></Pressable>
             </>
           )}
-          {isLocked && <Pressable onPress={onDelete} hitSlop={8}><Feather name="trash-2" size={14} color={colors.destructive} /></Pressable>}
+          {isLocked && <Pressable onPress={onDelete} hitSlop={12} accessibilityLabel="Delete event"><Feather name="trash-2" size={14} color={colors.destructive} /></Pressable>}
         </View>
       </View>
 
@@ -176,6 +198,8 @@ function CreateEventModal({ visible, onClose, onSave, isSaving, initialData }: {
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState<EventCategory>("other");
   const [startDate, setStartDate] = useState("");
+  const [startTime, setStartTime] = useState<string | null>(null);
+  const [endTime, setEndTime] = useState<string | null>(null);
   const [windowType, setWindowType] = useState<WindowType>("scheduled");
 
   React.useEffect(() => {
@@ -183,25 +207,29 @@ function CreateEventModal({ visible, onClose, onSave, isSaving, initialData }: {
       setTitle(initialData.title ?? "");
       setDescription(initialData.description ?? "");
       setCategory((initialData.category as EventCategory) ?? "other");
-      setStartDate(initialData.startDate ?? "");
+      setStartDate(initialData.startDate?.slice(0, 10) ?? "");
+      setStartTime(communityTimeToLocal(initialData.startTime));
+      setEndTime(communityTimeToLocal(initialData.endTime));
       setWindowType((initialData.windowType ?? "scheduled") as WindowType);
     } else if (visible && !initialData) {
-      setTitle(""); setDescription(""); setCategory("other"); setStartDate(""); setWindowType("scheduled");
+      setTitle(""); setDescription(""); setCategory("other"); setStartDate(""); setStartTime(null); setEndTime(null); setWindowType("scheduled");
     }
   }, [visible, initialData]);
 
-  function reset() { setTitle(""); setDescription(""); setCategory("other"); setStartDate(""); setWindowType("scheduled"); }
+  function reset() { setTitle(""); setDescription(""); setCategory("other"); setStartDate(""); setStartTime(null); setEndTime(null); setWindowType("scheduled"); }
 
   function submit() {
     if (!title.trim() || !startDate.trim()) return;
-    const dateObj = new Date(startDate + "T12:00:00");
-    if (isNaN(dateObj.getTime())) { Alert.alert("Invalid date", "Use YYYY-MM-DD format."); return; }
+    if (!parseLocalDay(startDate)) { Alert.alert("Choose a date", "Pick a date for this event."); return; }
+    if (startTime && endTime && endTime <= startTime) { Alert.alert("Check the times", "The end time needs to be after the start time."); return; }
     onSave({
       title: title.trim(),
       description: description.trim() || undefined,
       category,
-      startDate: dateObj.toISOString().split("T")[0],
-      endDate: dateObj.toISOString().split("T")[0],
+      startDate,
+      endDate: startDate,
+      ...(startTime ? { startTime: communityTimeToIso(startDate, startTime) } : initialData?.startTime ? { startTime: null } : {}),
+      ...(startTime && endTime ? { endTime: communityTimeToIso(startDate, endTime) } : initialData?.endTime ? { endTime: null } : {}),
       status: "open",
       windowType,
     });
@@ -213,12 +241,14 @@ function CreateEventModal({ visible, onClose, onSave, isSaving, initialData }: {
       <View style={{ flex: 1 }}>
         <Pressable style={styles.overlay} onPress={() => { reset(); onClose(); }} />
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"}>
+        <ScrollView style={{ maxHeight: Dimensions.get("window").height * 0.9 }} keyboardShouldPersistTaps="handled" bounces={false}>
         <View style={[styles.sheet, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Text style={[styles.sheetTitle, { color: colors.foreground }]}>{initialData ? "Edit Event" : "New Event"}</Text>
-          <TextInput value={title} onChangeText={setTitle} placeholder="Event title" placeholderTextColor={colors.mutedForeground + "99"} autoFocus
+          <TextInput testID="input-community-title" value={title} onChangeText={setTitle} placeholder="Event title" placeholderTextColor={colors.mutedForeground + "99"} autoFocus
             style={[styles.input, { backgroundColor: colors.background, borderColor: colors.border, color: colors.foreground }]} />
-          <TextInput value={startDate} onChangeText={setStartDate} placeholder="Date (YYYY-MM-DD)" placeholderTextColor={colors.mutedForeground + "99"}
-            style={[styles.input, { backgroundColor: colors.background, borderColor: colors.border, color: colors.foreground }]} />
+          <DateTimeField mode="date" label="Date" placeholder="Choose a date" value={startDate || null} onChange={(v) => setStartDate(v ?? "")} testID="input-community-date" />
+          <DateTimeField mode="time" label="Time (optional)" placeholder="All day" value={startTime} onChange={setStartTime} clearable testID="input-community-time" />
+          {startTime ? <DateTimeField mode="time" label="Ends (optional)" placeholder="No end time" value={endTime} onChange={setEndTime} clearable testID="input-community-end-time" /> : null}
 
           {/* Window type selector */}
           <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>Availability</Text>
@@ -244,11 +274,11 @@ function CreateEventModal({ visible, onClose, onSave, isSaving, initialData }: {
             })}
           </View>
 
-          {windowType !== "locked" && windowType !== "open" ? (
+          {windowType !== "locked" ? (
             <>
               <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>Category</Text>
               <View style={styles.pills}>
-                {CATEGORIES.slice(0, 6).map(c => (
+                {CATEGORIES.map(c => (
                   <Pressable key={c} onPress={() => setCategory(c)}
                     style={[styles.pill, { borderColor: category === c ? colors.primary : colors.border, backgroundColor: category === c ? colors.primary + "1A" : "transparent" }]}>
                     <Text style={[styles.pillText, { color: category === c ? colors.primary : colors.mutedForeground }]}>{CATEGORY_LABELS[c]}</Text>
@@ -261,11 +291,12 @@ function CreateEventModal({ visible, onClose, onSave, isSaving, initialData }: {
           <TextInput value={description} onChangeText={setDescription} placeholder="Details (optional)" placeholderTextColor={colors.mutedForeground + "99"} multiline numberOfLines={3} textAlignVertical="top"
             style={[styles.input, styles.textArea, { backgroundColor: colors.background, borderColor: colors.border, color: colors.foreground }]} />
 
-          <Pressable onPress={submit} disabled={!title.trim() || !startDate.trim() || isSaving}
+          <Pressable testID="button-save-community" onPress={submit} disabled={!title.trim() || !startDate.trim() || isSaving}
             style={[styles.saveBtn, { backgroundColor: colors.primary, opacity: !title.trim() || !startDate.trim() || isSaving ? 0.5 : 1 }]}>
             {isSaving ? <ActivityIndicator color={colors.primaryForeground} size="small" /> : <Text style={[styles.saveBtnText, { color: colors.primaryForeground }]}>{initialData ? "Save" : "Create Event"}</Text>}
           </Pressable>
         </View>
+        </ScrollView>
         </KeyboardAvoidingView>
       </View>
     </Modal>
@@ -328,7 +359,7 @@ export default function CommunityScreen() {
     } catch { Alert.alert("Couldn't save response", "Please try again."); }
   }
 
-  const allSorted = [...(events ?? [])].sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime());
+  const allSorted = [...(events ?? [])].sort((a, b) => `${a.startDate ?? ""}${communityTimeToLocal(a.startTime) ?? ""}`.localeCompare(`${b.startDate ?? ""}${communityTimeToLocal(b.startTime) ?? ""}`));
   const sorted = activeFilter === "all" ? allSorted
     : activeFilter === "request" ? allSorted.filter(e => e.category === "request")
     : allSorted.filter(e => (e.windowType ?? "scheduled") === activeFilter);
@@ -356,14 +387,12 @@ export default function CommunityScreen() {
         ListHeaderComponent={
           <View style={{ marginBottom: 4 }}>
             <View style={styles.pageHeader}>
-              <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={8}>
-                <Feather name="arrow-left" size={22} color={colors.foreground} />
-              </Pressable>
+              <ScreenBackButton />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.pageTitle, { color: colors.foreground }]}>Community</Text>
                 <Text style={[styles.pageSub, { color: colors.mutedForeground }]}>Events & gatherings.</Text>
               </View>
-              <Pressable onPress={() => setCreateOpen(true)} style={[styles.addBtn, { backgroundColor: colors.primary }]}>
+              <Pressable testID="button-add-community" accessibilityLabel="Add event" onPress={() => setCreateOpen(true)} style={[styles.addBtn, { backgroundColor: colors.primary }]}>
                 <Feather name="plus" size={20} color={colors.primaryForeground} />
               </Pressable>
             </View>

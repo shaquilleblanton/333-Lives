@@ -817,7 +817,7 @@ function VaultFormDialog({ open, onOpenChange, editingItem, defaultCategory }: {
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button type="submit" disabled={!name.trim() || isPending} className="bg-primary text-primary-foreground hover:bg-primary/90">
               {isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              {isUploading ? "Encrypting…" : isEditing ? "Save Changes" : "Store Securely"}
+              {isUploading ? "Uploading…" : isEditing ? "Save Changes" : "Store Securely"}
             </Button>
           </div>
         </form>

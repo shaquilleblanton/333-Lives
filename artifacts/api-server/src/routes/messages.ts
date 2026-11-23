@@ -7,6 +7,7 @@ import { eq, and } from "drizzle-orm";
 import { ObjectStorageService } from "../lib/objectStorage";
 import { messageDateReached } from "../lib/date";
 import type { Request } from "express";
+import { mediaAccess } from "../lib/media-access";
 
 const router = Router({ caseSensitive: true });
 const objectStorageService = new ObjectStorageService();
@@ -72,6 +73,7 @@ function present(m: MessageRow, req: Request) {
     requiresPasscode: dateReached && hasPasscode,
     content: isUnlocked ? content : null,
     audioUrl: isUnlocked ? audioUrl : null,
+    audioAccessUrl: isUnlocked && audioUrl ? mediaAccess({ resource: "message", id: m.id }, m.userId, Date.now(), true).url : null,
   };
 }
 
@@ -166,6 +168,7 @@ router.post("/messages/:id/unlock", async (req, res) => {
     type: m.type,
     content: m.content,
     audioUrl: m.audioUrl,
+    audioAccessUrl: m.audioUrl ? mediaAccess({ resource: "message", id: m.id }, m.userId, Date.now(), true).url : null,
     recipientName: m.recipientName,
     unlockDate: m.unlockDate,
   });

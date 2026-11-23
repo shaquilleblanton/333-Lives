@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AudioHTMLAttributes, ImgHTMLAttributes, ReactNode } from "react";
+import type { AudioHTMLAttributes, ImgHTMLAttributes, ReactNode, VideoHTMLAttributes } from "react";
 import { signedMedia, type MediaRef } from "@/lib/signed-media-core";
 import { mediaSrc } from "@/lib/media";
 
@@ -81,6 +81,12 @@ export function SignedAudio({ accessUrl, legacyPath, mediaRef, fallback = null, 
       onError={(e) => { onError?.(e); void refresh(); }}
     />
   );
+}
+
+export function SignedVideo({ accessUrl, legacyPath, mediaRef, fallback = null, onError, ...rest }: SignedProps & Omit<VideoHTMLAttributes<HTMLVideoElement>, "src">) {
+  const { url, refresh, failed } = useSignedUrl(accessUrl, legacyPath, mediaRef);
+  if (!url || failed) return <>{fallback}</>;
+  return <video {...rest} src={url} onError={(e) => { onError?.(e); void refresh(); }} />;
 }
 
 /** Opens media in a new tab with a fresh signed URL (tab opened synchronously to avoid popup blocking). */

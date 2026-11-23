@@ -50,6 +50,9 @@ async function openLifeEventMedia(eventId: number, index: number, m: MediaAttach
 import { useColors } from "@/hooks/useColors";
 import { categoryColors } from "@/constants/colors";
 import { ErrorRetryView } from "@/components/ErrorRetryView";
+import { ScreenBackButton } from "@/components/ScreenBackButton";
+import { DateTimeField } from "@/components/DateTimeField";
+import { SignedAudioButton } from "@/components/SignedAudioButton";
 
 const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
 const WEB_BOTTOM_INSET = Platform.OS === "web" ? 100 : 0;
@@ -91,6 +94,20 @@ function formatEventDate(date: string, approx: boolean) {
 
 function getEventYear(date: string) { return date.slice(0, 4); }
 
+const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** Approximate dates are stored as "YYYY" or "YYYY-MM"; exact dates as "YYYY-MM-DD". */
+export function buildApproxDate(year: string, month: number | null): string | null {
+  if (!/^\d{4}$/.test(year)) return null;
+  return month ? `${year}-${String(month).padStart(2, "0")}` : year;
+}
+export function splitApproxDate(value: string): { year: string; month: number | null } {
+  const m = /^(\d{4})(?:-(\d{2}))?/.exec(value ?? "");
+  if (!m) return { year: "", month: null };
+  const month = m[2] ? Number(m[2]) : null;
+  return { year: m[1], month: month && month >= 1 && month <= 12 ? month : null };
+}
+
 function formatClock(ms: number) {
   const s = Math.floor(ms / 1000);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -118,6 +135,7 @@ export default function TimelineScreen() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<LifeEvent | null>(null);
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [viewer, setViewer] = useState<{ eventId: number; index: number; m: MediaAttachment } | null>(null);
 
   const sorted = [...events]
     .filter((e) => !filterCat || e.category === filterCat)
@@ -203,7 +221,9 @@ export default function TimelineScreen() {
             {!isExpanded && media.length > 0 && (
               <View style={styles.mediaThumbs}>
                 {media.slice(0, 3).map((m, i) => (
-                  <View key={i} style={[styles.mediaThumb, { backgroundColor: colors.muted, borderColor: colors.border, overflow: "hidden" }]}>
+                  <Pressable key={i} disabled={m.type !== "photo"} onPress={() => setViewer({ eventId: event.id, index: i, m })}
+                    accessibilityRole={m.type === "photo" ? "imagebutton" : undefined} accessibilityLabel={m.type === "photo" ? `View photo ${m.name}` : m.name}
+                    style={[styles.mediaThumb, { backgroundColor: colors.muted, borderColor: colors.border, overflow: "hidden" }]}>
                     {m.type === "photo" ? (
                       <SignedImage
                         testID={`timeline-thumb-${event.id}-${i}`}
@@ -216,7 +236,7 @@ export default function TimelineScreen() {
                     ) : (
                       <Feather name={m.type === "voice" ? "mic" : "file-text"} size={14} color={colors.mutedForeground} />
                     )}
-                  </View>
+                  </Pressable>
                 ))}
                 {media.length > 3 && <Text style={[styles.mediaMore, { color: colors.mutedForeground }]}>+{media.length - 3}</Text>}
               </View>
@@ -226,16 +246,27 @@ export default function TimelineScreen() {
                 {event.description ? <Text style={[styles.descFull, { color: colors.foreground + "CC" }]}>{event.description}</Text> : null}
                 {media.length > 0 && (
                   <View style={styles.mediaList}>
-                    {media.map((m, i) => (
+                    {media.map((m, i) => m.type === "voice" ? (
+                      <SignedAudioButton
+                        key={i}
+                        testID={`timeline-audio-${event.id}-${i}`}
+                        accessUrl={m.accessUrl}
+                        legacyPath={m.objectPath}
+                        mediaRef={{ resource: "life-event", id: event.id, index: i }}
+                        label={m.name || "voice note"}
+                        color={colors.mutedForeground}
+                        borderColor={colors.border}
+                      />
+                    ) : (
                       <Pressable
                         key={i}
                         testID={`timeline-media-${event.id}-${i}`}
                         accessibilityRole="button"
                         accessibilityLabel={`Open ${m.name}`}
-                        onPress={() => openLifeEventMedia(event.id, i, m)}
+                        onPress={() => m.type === "photo" ? setViewer({ eventId: event.id, index: i, m }) : openLifeEventMedia(event.id, i, m)}
                         style={[styles.mediaItem, { backgroundColor: colors.muted, borderColor: colors.border }]}
                       >
-                        <Feather name={m.type === "photo" ? "image" : m.type === "voice" ? "mic" : "file-text"} size={14} color={colors.mutedForeground} />
+                        <Feather name={m.type === "photo" ? "image" : "file-text"} size={14} color={colors.mutedForeground} />
                         <Text style={[styles.mediaName, { color: colors.mutedForeground }]} numberOfLines={1}>{m.name}</Text>
                       </Pressable>
                     ))}
@@ -253,7 +284,8 @@ export default function TimelineScreen() {
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       {/* Header */}
       <View style={[styles.header, { paddingTop: topPad, backgroundColor: colors.background, borderBottomColor: colors.border }]}>
-        <View>
+        <ScreenBackButton />
+        <View style={{ flex: 1, marginLeft: 8 }}>
           <Text style={[styles.title, { color: colors.foreground }]}>Life Timeline</Text>
           <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>Your defining moments</Text>
         </View>
@@ -348,6 +380,27 @@ export default function TimelineScreen() {
       )}
 
       <EventFormModal visible={isFormOpen} onClose={() => setIsFormOpen(false)} editingEvent={editingEvent} />
+
+      <Modal visible={!!viewer} transparent animationType="fade" onRequestClose={() => setViewer(null)}>
+        <View style={styles.viewerBg}>
+          <Pressable testID="timeline-viewer-close" onPress={() => setViewer(null)} accessibilityRole="button" accessibilityLabel="Close photo"
+            style={[styles.viewerClose, { top: insets.top + 12 }]}>
+            <Feather name="x" size={24} color="#fff" />
+          </Pressable>
+          {viewer ? (
+            <SignedImage
+              testID="timeline-viewer-image"
+              accessUrl={viewer.m.accessUrl}
+              legacyPath={viewer.m.objectPath}
+              mediaRef={{ resource: "life-event", id: viewer.eventId, index: viewer.index }}
+              style={styles.viewerImg}
+              resizeMode="contain"
+              accessibilityLabel={viewer.m.name}
+              fallback={<Text style={{ color: "#fff", fontFamily: fonts.body }}>This photo couldn't be loaded.</Text>}
+            />
+          ) : null}
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -486,6 +539,10 @@ function EventFormModal({ visible, onClose, editingEvent }: {
 
   const handleSave = () => {
     if (!title.trim() || !date.trim()) return;
+    if (approx ? !/^\d{4}(-\d{2})?$/.test(date) : !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      Alert.alert("Check the date", approx ? "Enter a four-digit year." : "Choose a date for this moment.");
+      return;
+    }
     const data = { title: title.trim(), date: date.trim(), approximateDate: approx, category, description: description.trim() || undefined, mediaUrls };
     const onSuccess = () => { queryClient.invalidateQueries({ queryKey: getGetLifeEventsQueryKey() }); onClose(); };
     const onError = () => Alert.alert("Error", "Couldn't save this event. Please try again.");
@@ -543,10 +600,36 @@ function EventFormModal({ visible, onClose, editingEvent }: {
 
           {/* Date */}
           <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>Date</Text>
-          <TextInput value={date} onChangeText={setDate} placeholder={approx ? "YYYY-MM or YYYY" : "YYYY-MM-DD"}
-            placeholderTextColor={colors.mutedForeground + "80"}
-            style={[styles.textInput, { backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground }]} />
-          <Pressable onPress={() => setApprox(!approx)} style={styles.approxRow}>
+          {approx ? (
+            <View style={{ gap: 8 }}>
+              <TextInput testID="input-approx-year" value={splitApproxDate(date).year} accessibilityLabel="Year"
+                onChangeText={(y) => { const clean = y.replace(/\D/g, "").slice(0, 4); const { month } = splitApproxDate(date); setDate(clean.length === 4 ? buildApproxDate(clean, month)! : clean); }}
+                placeholder="Year" placeholderTextColor={colors.mutedForeground + "80"} keyboardType="number-pad" maxLength={4}
+                style={[styles.textInput, { backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground }]} />
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                {[null, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((mo) => {
+                  const cur = splitApproxDate(date);
+                  const active = cur.month === mo;
+                  return (
+                    <Pressable key={mo ?? 0} testID={`approx-month-${mo ?? "any"}`} accessibilityRole="button" accessibilityState={{ selected: active }}
+                      onPress={() => { const next = buildApproxDate(cur.year, mo); if (next) setDate(next); else Alert.alert("Add a year first", "Enter a four-digit year, then pick a month if you remember it."); }}
+                      style={[styles.filterChip, { minHeight: 44, borderColor: active ? colors.primary + "60" : colors.border, backgroundColor: active ? colors.primary + "15" : "transparent" }]}>
+                      <Text style={[styles.filterChipText, { color: active ? colors.primary : colors.mutedForeground }]}>{mo ? MONTH_SHORT[mo - 1] : "Any month"}</Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          ) : (
+            <DateTimeField mode="date" value={/^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null} onChange={(v) => setDate(v ?? "")}
+              placeholder="Choose a date" testID="input-event-date" maximumDate={new Date(2100, 0, 1)} />
+          )}
+          <Pressable onPress={() => {
+            // Switching modes keeps what still fits: exact -> year-month, approx -> cleared unless already a full day.
+            if (!approx) setDate(/^\d{4}-\d{2}/.test(date) ? date.slice(0, 7) : date);
+            else if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) setDate("");
+            setApprox(!approx);
+          }} style={styles.approxRow} accessibilityRole="checkbox" accessibilityState={{ checked: approx }}>
             <View style={[styles.checkbox, { borderColor: colors.border, backgroundColor: approx ? colors.primary : "transparent" }]}>
               {approx && <Feather name="check" size={10} color={colors.primaryForeground} />}
             </View>
@@ -606,6 +689,9 @@ function EventFormModal({ visible, onClose, editingEvent }: {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  viewerBg: { flex: 1, backgroundColor: "rgba(10,10,12,0.94)", alignItems: "center", justifyContent: "center" },
+  viewerClose: { position: "absolute", right: 16, width: 44, height: 44, alignItems: "center", justifyContent: "center", zIndex: 2 },
+  viewerImg: { width: "100%", height: "80%" },
   header: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", paddingHorizontal: 20, paddingBottom: 14, borderBottomWidth: StyleSheet.hairlineWidth },
   title: { fontFamily: fonts.serifBold, fontSize: 28, lineHeight: 34 },
   subtitle: { fontFamily: fonts.sub, fontSize: 13, marginTop: 2 },

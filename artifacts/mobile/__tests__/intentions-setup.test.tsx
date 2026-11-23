@@ -178,13 +178,13 @@ describe("Setup state (< 3 intentions)", () => {
     const mutateAsync = mockApi.useCreateIntention().mutateAsync;
     expect(mutateAsync).toHaveBeenCalledTimes(3);
     expect(mutateAsync).toHaveBeenCalledWith({
-      data: { text: "Intention A", order: 0 },
+      data: expect.objectContaining({ text: "Intention A", order: 0, date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }),
     });
     expect(mutateAsync).toHaveBeenCalledWith({
-      data: { text: "Intention B", order: 1 },
+      data: expect.objectContaining({ text: "Intention B", order: 1, date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }),
     });
     expect(mutateAsync).toHaveBeenCalledWith({
-      data: { text: "Intention C", order: 2 },
+      data: expect.objectContaining({ text: "Intention C", order: 2, date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }),
     });
   });
 
@@ -309,3 +309,4 @@ describe("Active state (3 intentions set)", () => {
     );
   });
 });
+

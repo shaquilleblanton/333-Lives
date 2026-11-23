@@ -17,6 +17,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
 import { apiOrigin, legacyStorageUrl } from "@/utils/media";
 import { signedMedia } from "@/utils/signedMedia";
@@ -40,7 +41,7 @@ import {
   useRemovePulseReaction,
   getGetPulseFeedQueryKey,
   requestUploadUrl,
-  useCreateFeedback,
+  useReportPulsePost,
   type PulsePost,
 } from "@workspace/api-client-react";
 import { fonts } from "@/constants/fonts";
@@ -113,7 +114,7 @@ export default function PulseScreen() {
   const deletePost = useDeletePulsePost();
   const reactMutation = useReactToPulsePost();
   const unreactMutation = useRemovePulseReaction();
-  const createFeedback = useCreateFeedback();
+  const reportPost = useReportPulsePost();
   const { blockedUserIds, hiddenPostIds, blockUser, hidePost } = usePulseModeration();
 
   const posts = (rawPosts as PulsePost[]).filter(
@@ -121,17 +122,8 @@ export default function PulseScreen() {
   );
 
   const submitReport = (post: PulsePost, reason: string) => {
-    createFeedback.mutate(
-      {
-        data: {
-          type: "bug",
-          title: `[REPORT] What's Good post #${post.id} — ${reason}`,
-          details:
-            `Reason: ${reason}\nPost ID: ${post.id}\nAuthor: ${post.authorName} (user #${post.userId})\n` +
-            `Type: ${post.type}\nPosted: ${post.createdAt}\nContent: ${post.content ?? "(media only)"}`,
-          appArea: "pulse-report",
-        },
-      },
+    reportPost.mutate(
+      { id: post.id, data: { reason } },
       {
         onSuccess: () => {
           void hidePost(post.id);
@@ -158,7 +150,12 @@ export default function PulseScreen() {
       "You won't see their posts in What's Good anymore. To stop sharing your posts with them, also remove them from your Circle in People.",
       [
         { text: "Cancel", style: "cancel" },
-        { text: "Block", style: "destructive", onPress: () => void blockUser(post.userId) },
+        { text: "Block", style: "destructive", onPress: () => {
+          blockUser(post.userId).then(
+            () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light),
+            () => Alert.alert("Couldn't block", "Please try again."),
+          );
+        } },
       ],
     );
   };

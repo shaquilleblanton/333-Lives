@@ -199,6 +199,7 @@ function buildMutations() {
 // ---------------------------------------------------------------------------
 
 export function __reset() {
+  __resetPhase3b();
   _intentions = [];
   _history = { currentStreak: 0, longestStreak: 0, completedDays: [] };
   _createError = null;
@@ -638,6 +639,7 @@ export const useCheckInHabit = jest.fn(() => ({
       _checkInHabit(args, opts);
       opts?.onSuccess?.();
     }
+    opts?.onSettled?.();
   },
   isPending: false,
   variables: undefined,
@@ -777,3 +779,51 @@ export const useRevokeCircleInvite = jest.fn(_mut);
 export const useRemoveCircleMember = jest.fn(_mut);
 export const useLeaveCircle = jest.fn(_mut);
 export const useAcceptCircleInvite = jest.fn(_mut);
+
+// ── Phase 3B additions ──
+export { localDay, parseLocalDay, shiftLocalDay } from "../../../../lib/api-client-react/src/local-calendar";
+export const __undoHabit = jest.fn();
+export const useUndoHabitCheckin = jest.fn(() => ({
+  mutate: (args: any, opts?: any) => { __undoHabit(args); opts?.onSuccess?.(); opts?.onSettled?.(); },
+  isPending: false,
+}));
+export const __updateHabitCheckin = jest.fn();
+export const useUpdateHabitCheckin = jest.fn(() => ({
+  mutate: (args: any, opts?: any) => { __updateHabitCheckin(args); opts?.onSuccess?.({ id: 1, habitId: args.id, status: args.data.status }); opts?.onSettled?.(); },
+  mutateAsync: async (args: any) => { __updateHabitCheckin(args); return { id: 1, habitId: args.id, status: args.data.status }; },
+  isPending: false,
+}));
+export const __reportPost = jest.fn();
+export const useReportPulsePost = jest.fn(() => ({
+  mutate: (args: any, opts?: any) => { __reportPost(args); opts?.onSuccess?.({}); },
+  isPending: false,
+}));
+let _blocks: { userId: number; createdAt: string }[] = [];
+export function __setPulseBlocks(b: typeof _blocks) { _blocks = b; }
+export const getGetPulseBlocksQueryKey = () => ["/api/pulse/blocks"];
+export function useGetPulseBlocks() {
+  return { data: _blocks, isLoading: false, isError: false, refetch: jest.fn() };
+}
+export const __blockUser = jest.fn(async ({ userId }: { userId: number }) => {
+  _blocks = [..._blocks, { userId, createdAt: new Date().toISOString() }];
+});
+export const __unblockUser = jest.fn(async ({ userId }: { userId: number }) => {
+  _blocks = _blocks.filter((b) => b.userId !== userId);
+});
+export const useBlockPulseUser = jest.fn(() => ({ mutateAsync: __blockUser, isPending: false }));
+export const useUnblockPulseUser = jest.fn(() => ({ mutateAsync: __unblockUser, isPending: false }));
+export const getGetPeopleRemindersQueryKey = () => ["/api/people/reminders"];
+export function __resetPhase3b() {
+  _blocks = [];
+  [__undoHabit, __updateHabitCheckin, __reportPost, __blockUser, __unblockUser].forEach((m) => m?.mockClear?.());
+}
+
+// ── Phase 3B forms additions ──
+export { localDateTime, parseLocalDateTime } from "../../../../lib/api-client-react/src/local-calendar";
+export const useUpdateEvent = jest.fn(_mut);
+export const useDeleteMessage = jest.fn(_mut);
+export const useDeleteGoal = jest.fn(_mut);
+export const useUpdateJournalEntry = jest.fn(_mut);
+export const useDeleteJournalEntry = jest.fn(_mut);
+export const useDeleteRelationshipMoment = jest.fn(_mut);
+export const getGetAffirmationsQueryKey = (p?: unknown) => ["/api/affirmations", p];

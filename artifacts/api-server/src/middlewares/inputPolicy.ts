@@ -42,6 +42,7 @@ add("PUT", "/users/me", "name avatarUrl bio");
 add("POST", "/messages", "title content audioUrl type unlockDate recipientName passcode");
 add("POST", "/messages/:id/unlock", "passcode");
 add("POST", "/habits/:id/checkin", "status note");
+add("PATCH", "/habits/:id/checkin", "status");
 add("POST", "/intentions/celebrate", "");
 add("POST", "/legacy-letters/:id/seal", "");
 add("POST", "/legacy-letters/:id/unseal", "");

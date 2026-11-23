@@ -188,33 +188,47 @@ describe("Habits tab – crash guards", () => {
     expect(getByText(/All done for today/)).toBeTruthy();
   });
 
-  it("calls check-in mutation on tap and opens the mood picker", async () => {
+  it("tap checks in immediately as great", async () => {
     mockApi.__setHabits([makeHabit({ id: 42, name: "Exercise" })]);
     const { getByText } = await render(withProviders(<HabitsScreen />));
-
-    await act(async () => {
-      fireEvent.press(getByText("Exercise"));
-    });
-
-    // Mood picker should now be open
-    expect(getByText("How did it go?")).toBeTruthy();
+    await act(async () => { fireEvent.press(getByText("Exercise")); });
+    expect(mockApi.__getCheckInHabit()).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 42, data: { status: "great" } }),
+      expect.anything(),
+    );
   });
 
-  it("calls check-in mutation with habit id and mood when mood is selected", async () => {
-    mockApi.__setHabits([makeHabit({ id: 42, name: "Exercise" })]);
+  it("tap on a checked habit undoes today's check-in", async () => {
+    mockApi.__setHabits([makeHabit({ id: 43, name: "Read", checkedInToday: true })]);
     const { getByText } = await render(withProviders(<HabitsScreen />));
+    await act(async () => { fireEvent.press(getByText("Read")); });
+    expect(mockApi.__undoHabit).toHaveBeenCalledWith({ id: 43 });
+    expect(mockApi.__getCheckInHabit()).not.toHaveBeenCalled();
+  });
 
-    await act(async () => {
-      fireEvent.press(getByText("Exercise"));
-    });
+  it("changing mood on an already-checked habit uses PATCH, not undo + check-in", async () => {
+    mockApi.__setHabits([makeHabit({ id: 44, name: "Stretch", checkedInToday: true, todayStatus: "great" })]);
+    const { getByText, getByTestId } = await render(withProviders(<HabitsScreen />));
+    await act(async () => { fireEvent(getByText("Stretch"), "longPress"); });
+    await act(async () => { fireEvent.press(getByTestId("mood-okay")); });
+    expect(mockApi.__updateHabitCheckin).toHaveBeenCalledWith({ id: 44, data: { status: "okay" } });
+    expect(mockApi.__undoHabit).not.toHaveBeenCalled();
+    expect(mockApi.__getCheckInHabit()).not.toHaveBeenCalled();
+  });
 
-    await act(async () => {
-      fireEvent.press(getByText("Great"));
-    });
-
+  it("long press opens the mood picker and submits the chosen mood once", async () => {
+    mockApi.__setHabits([makeHabit({ id: 42, name: "Exercise" })]);
+    const { getByText, getByTestId } = await render(withProviders(<HabitsScreen />));
+    await act(async () => { fireEvent(getByText("Exercise"), "longPress"); });
+    expect(getByText("How did it go?")).toBeTruthy();
+    // a stray release tap right after the long press must not check in
+    await act(async () => { fireEvent.press(getByTestId("habit-card-42")); });
+    expect(mockApi.__getCheckInHabit()).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.press(getByText("Struggling")); });
     const spy = mockApi.__getCheckInHabit();
+    expect(spy).toHaveBeenCalledTimes(1);
     expect(spy).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 42, data: { status: "great" } }),
+      expect.objectContaining({ id: 42, data: { status: "struggling" } }),
       expect.anything(),
     );
   });
@@ -223,39 +237,19 @@ describe("Habits tab – crash guards", () => {
     const alertSpy = jest.spyOn(Alert, "alert").mockImplementation(() => {});
     mockApi.__setCheckInError(new Error("network error"));
     mockApi.__setHabits([makeHabit({ id: 7, name: "Yoga" })]);
-
     const { getByText } = await render(withProviders(<HabitsScreen />));
-
-    await act(async () => {
-      fireEvent.press(getByText("Yoga"));
-    });
-
-    await act(async () => {
-      fireEvent.press(getByText("Okay"));
-    });
-
-    expect(alertSpy).toHaveBeenCalledWith("Oops", "Couldn't check in. Please try again.");
-
-    // Screen still renders — no crash
+    await act(async () => { fireEvent.press(getByText("Yoga")); });
+    expect(alertSpy).toHaveBeenCalledWith("Couldn't check in", "Please try again.");
     expect(getByText("Yoga")).toBeTruthy();
     alertSpy.mockRestore();
   });
 
-  it("shows delete confirmation alert with the habit name on long press", async () => {
+  it("shows delete confirmation alert with the habit name from the long-press sheet", async () => {
     const alertSpy = jest.spyOn(Alert, "alert").mockImplementation(() => {});
     mockApi.__setHabits([makeHabit({ id: 5, name: "Journaling" })]);
-
-    const { getByText } = await render(withProviders(<HabitsScreen />));
-
-    await act(async () => {
-      fireEvent(getByText("Journaling"), "longPress");
-    });
-
-    // Long press opens an Edit/Delete menu first…
-    expect(alertSpy).toHaveBeenCalledWith("Journaling", undefined, expect.any(Array));
-    const menu = alertSpy.mock.calls[0][2] as any[];
-    await act(async () => { menu.find((b) => b.text === "Delete").onPress(); });
-    // …then an explicit delete confirmation with the habit name.
+    const { getByText, getByTestId } = await render(withProviders(<HabitsScreen />));
+    await act(async () => { fireEvent(getByText("Journaling"), "longPress"); });
+    await act(async () => { fireEvent.press(getByTestId("habit-action-delete")); });
     expect(alertSpy).toHaveBeenCalledWith(
       "Delete habit?",
       expect.stringContaining("Journaling"),

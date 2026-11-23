@@ -2,6 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
+import { readFileSync } from "fs";
 import runtimeErrorOverlay from "@replit/vite-plugin-runtime-error-modal";
 
 const rawPort = process.env.PORT;
@@ -26,7 +27,20 @@ if (!basePath) {
   );
 }
 
+// Only the version string is read from the shared mobile app config; nothing
+// else from that file is exposed to the browser bundle.
+function readAppVersion(): string {
+  try {
+    const raw = JSON.parse(readFileSync(path.resolve(import.meta.dirname, "../mobile/app.json"), "utf8"));
+    const v = raw?.expo?.version;
+    return typeof v === "string" ? v : "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
 export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(readAppVersion()) },
   base: basePath,
   plugins: [
     react(),

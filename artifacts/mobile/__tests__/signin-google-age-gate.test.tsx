@@ -1,4 +1,5 @@
 import React from "react";
+jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 
 const mockSignInPassword = jest.fn();
@@ -60,7 +61,7 @@ jest.mock("@/hooks/useColors", () => ({
 
 import SignInScreen from "../app/(auth)/sign-in";
 
-describe("sign-in Google age affirmation", () => {
+describe("returning-user sign-in does not repeat registration age confirmation", () => {
   beforeEach(() => {
     mockSignInPassword.mockReset().mockResolvedValue({ error: null });
     mockStartSSOFlow.mockReset().mockResolvedValue({ createdSessionId: null });
@@ -72,14 +73,10 @@ describe("sign-in Google age affirmation", () => {
     });
   });
 
-  it("does not start Google SSO until the age checkbox is affirmed", async () => {
+  it("starts Google SSO without showing a sign-up age checkbox", async () => {
     const screen = await render(<SignInScreen />);
 
-    expect(screen.getByTestId("signin-google").props.accessibilityState?.disabled).toBe(true);
-    await fireEvent.press(screen.getByTestId("signin-google"));
-    expect(mockStartSSOFlow).not.toHaveBeenCalled();
-
-    await fireEvent.press(screen.getByTestId("google-age-affirmation"));
+    expect(screen.queryByTestId("google-age-affirmation")).toBeNull();
     expect(screen.getByTestId("signin-google").props.accessibilityState?.disabled).toBe(false);
     await fireEvent.press(screen.getByTestId("signin-google"));
 

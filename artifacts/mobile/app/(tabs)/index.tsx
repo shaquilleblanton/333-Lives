@@ -4,6 +4,9 @@ import {
   getGetDashboardQueryKey,
   getGetIntentionHistoryQueryKey,
   getGetIntentionsQueryKey,
+  getGetHabitsQueryKey,
+  getGetPeopleRemindersQueryKey,
+  localDay,
   useCreateIntention,
   useDeleteIntention,
   useGetDashboard,
@@ -16,11 +19,12 @@ import {
   type CalendarEvent,
 } from "@workspace/api-client-react";
 import * as Haptics from "expo-haptics";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   Animated,
+  AppState,
   Platform,
   Pressable,
   RefreshControl,
@@ -59,8 +63,12 @@ export function greeting(date: Date = new Date()): string {
   return "Good Evening";
 }
 
-function todayLabel(): string {
-  return new Date().toLocaleDateString(undefined, {
+export function isConflict(err: unknown): boolean {
+  return (err as { status?: unknown } | null)?.status === 409;
+}
+
+function todayLabel(now: Date): string {
+  return now.toLocaleDateString(undefined, {
     weekday: "long",
     month: "long",
     day: "numeric",
@@ -89,15 +97,56 @@ export default function TodayScreen() {
   const updateIntention = useUpdateIntention();
   const deleteIntention = useDeleteIntention();
 
-  const [drafts, setDrafts] = useState<string[]>(["", "", ""]);
+  const dayKey = localDay(now);
+  // Drafts are keyed by slot order and stamped with the local day they were
+  // typed on, so text typed before midnight never lands on the next day.
+  const [drafts, setDrafts] = useState<Record<number, string>>({});
+  const draftDayRef = useRef(dayKey);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editText, setEditText] = useState("");
+  const editingIdRef = useRef<number | null>(null);
+  const inflight = useRef(new Set<string>());
+  const [begunDay, setBegunDay] = useState<string | null>(null);
 
   const sorted = [...(intentions ?? [])].sort((a, b) => a.order - b.order);
   const total = sorted.length;
   const completed = sorted.filter((i) => i.isCompleted).length;
-  const isSet = total >= 3;
-  const allDone = isSet && completed === total;
+  // One persisted line is enough to begin the day; the ring and streak still
+  // only count a full 3 of 3.
+  const isSet = total >= 3 || (total >= 1 && begunDay === dayKey);
+  const allDone = total >= 3 && completed === total;
+
+  const refreshToday = useCallback(() => {
+    for (const queryKey of [
+      getGetIntentionsQueryKey(),
+      getGetDashboardQueryKey(),
+      getGetIntentionHistoryQueryKey(),
+      getGetHabitsQueryKey(),
+      getGetPeopleRemindersQueryKey(),
+    ]) qc.invalidateQueries({ queryKey });
+  }, [qc]);
+
+  // Local date change: drop stale drafts / edits and refetch the new day.
+  const lastDay = useRef(dayKey);
+  useEffect(() => {
+    if (lastDay.current === dayKey) return;
+    lastDay.current = dayKey;
+    draftDayRef.current = dayKey;
+    setDrafts({});
+    editingIdRef.current = null;
+    setEditingId(null);
+    setEditText("");
+    inflight.current.clear();
+    refreshToday();
+  }, [dayKey, refreshToday]);
+
+  // Foreground: refetch everything Today shows.
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") refreshToday();
+    });
+    return () => sub.remove();
+  }, [refreshToday]);
   const streak = history?.currentStreak ?? dashboard?.intentionsStreak ?? 0;
 
   // Celebrate only on the transition into "all done" — never on initial load.
@@ -122,7 +171,6 @@ export default function TodayScreen() {
 
   const usedOrders = new Set(sorted.map((i) => i.order));
   const freeOrders = [0, 1, 2].filter((o) => !usedOrders.has(o));
-  const missingCount = freeOrders.length;
 
   function invalidate() {
     qc.invalidateQueries({ queryKey: getGetIntentionsQueryKey() });
@@ -134,30 +182,52 @@ export default function TodayScreen() {
     Alert.alert("Something went wrong", message);
   }
 
-  const canSave =
-    !createIntention.isPending &&
-    drafts.slice(0, missingCount).every((d) => d.trim().length > 0);
+  function handleConflict() {
+    Alert.alert(
+      "Already saved",
+      "That intention was already saved for today — we've refreshed your list.",
+    );
+    refreshToday();
+  }
 
-  async function handleSet() {
-    const toCreate = freeOrders
-      .map((order, idx) => ({ order, text: (drafts[idx] ?? "").trim() }))
-      .filter((d) => d.text.length > 0);
-    if (toCreate.length < missingCount) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    try {
-      await Promise.all(
-        toCreate.map((d) =>
-          createIntention.mutateAsync({
-            data: { text: d.text, order: d.order },
-          }),
-        ),
-      );
-      setDrafts(["", "", ""]);
-    } catch {
-      showError("We couldn't save your intentions. Check your connection and try again.");
-    } finally {
-      invalidate();
+  /** Persist one draft line (Done or blur). Duplicate-safe per day+slot. */
+  function persistDraft(order: number): Promise<void> {
+    const text = (drafts[order] ?? "").trim();
+    const day = draftDayRef.current;
+    const key = `${day}:${order}`;
+    if (!text || usedOrders.has(order) || inflight.current.has(key)) return Promise.resolve();
+    if (day !== localDay(new Date())) {
+      // Crossed midnight while typing: never write into the wrong day.
+      setDrafts({});
+      refreshToday();
+      return Promise.resolve();
     }
+    inflight.current.add(key);
+    return createIntention
+      .mutateAsync({ data: { text, order, date: day } })
+      .then(() => {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        setDrafts((d) => (d[order]?.trim() === text ? { ...d, [order]: "" } : d));
+      })
+      .catch((err) => {
+        if (isConflict(err)) handleConflict();
+        else showError("We couldn't save that intention. Check your connection and try again.");
+      })
+      .finally(() => {
+        invalidate();
+        // Keep the slot locked until the refetch shows it as used.
+        setTimeout(() => inflight.current.delete(key), 1500);
+      });
+  }
+
+  const hasAnyDraft = freeOrders.some((o) => (drafts[o] ?? "").trim().length > 0);
+  const canBegin = !createIntention.isPending && (total >= 1 || hasAnyDraft);
+
+  async function handleBegin() {
+    if (!canBegin) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    await Promise.all(freeOrders.map((o) => persistDraft(o)));
+    setBegunDay(dayKey);
   }
 
   function toggle(intention: Intention) {
@@ -176,21 +246,31 @@ export default function TodayScreen() {
   }
 
   function startEdit(intention: Intention) {
+    editingIdRef.current = intention.id;
     setEditingId(intention.id);
     setEditText(intention.text);
   }
 
   function cancelEdit() {
+    editingIdRef.current = null;
     setEditingId(null);
     setEditText("");
   }
 
+  // Called from Done and blur; the ref guard prevents a double PATCH.
   function saveEdit(intention: Intention) {
+    if (editingIdRef.current !== intention.id) return;
     const text = editText.trim();
     if (text.length === 0 || text === intention.text) {
       cancelEdit();
       return;
     }
+    if (intention.date && intention.date.slice(0, 10) !== localDay(new Date())) {
+      cancelEdit();
+      refreshToday();
+      return;
+    }
+    editingIdRef.current = null;
     updateIntention.mutate(
       { id: intention.id, data: { text } },
       {
@@ -198,7 +278,15 @@ export default function TodayScreen() {
           invalidate();
           cancelEdit();
         },
-        onError: () => showError("We couldn't save your changes. Please try again."),
+        onError: (err) => {
+          if (isConflict(err)) {
+            cancelEdit();
+            handleConflict();
+            return;
+          }
+          editingIdRef.current = intention.id;
+          showError("We couldn't save your changes. Please try again.");
+        },
       },
     );
   }
@@ -237,7 +325,7 @@ export default function TodayScreen() {
           .
         </Text>
         <Text style={[styles.date, { color: colors.mutedForeground }]}>
-          {todayLabel()}
+          {todayLabel(now)}
         </Text>
       </View>
       {streak > 0 && (
@@ -258,14 +346,14 @@ export default function TodayScreen() {
     </>
   );
 
-  const isDecember = new Date().getMonth() === 11;
+  const isDecember = now.getMonth() === 11;
 
   // Filter calendar events to just today
-  const todayStr = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in local time
+  const todayStr = dayKey;
   const todayEvents: CalendarEvent[] = (allEvents ?? []).filter((ev) => {
     try {
       const d = new Date(ev.startTime);
-      return d.toLocaleDateString("en-CA") === todayStr;
+      return localDay(d) === todayStr;
     } catch { return false; }
   }).sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
 
@@ -366,11 +454,11 @@ export default function TodayScreen() {
           <Text style={[styles.cardBody, { color: colors.mutedForeground }]}>
             {total === 0
               ? "What are the three things that matter most today? Name all three, then move through your day with purpose."
-              : `You've named ${total} of 3 — add the ${missingCount === 1 ? "last one" : "rest"} to begin your day.`}
+              : `You've named ${total} of 3 — add the ${freeOrders.length === 1 ? "last one" : "rest"} when you're ready, or begin your day now.`}
           </Text>
 
           {[0, 1, 2].map((slot) => {
-            const existing = sorted[slot];
+            const existing = sorted.find((i) => i.order === slot);
             if (existing) {
               const isEditing = editingId === existing.id;
               const isBusy =
@@ -384,16 +472,18 @@ export default function TodayScreen() {
                       value={editText}
                       onChangeText={setEditText}
                       onSubmitEditing={() => saveEdit(existing)}
+                      onBlur={() => saveEdit(existing)}
+                      accessibilityLabel={`Edit intention ${slot + 1}`}
                       style={[
                         styles.editInput,
                         { flex: 1, backgroundColor: colors.background, borderColor: colors.primary + "66", color: colors.foreground },
                       ]}
                       returnKeyType="done"
                     />
-                    <Pressable onPress={() => saveEdit(existing)} disabled={isBusy} hitSlop={8} style={styles.iconBtn}>
+                    <Pressable onPress={() => saveEdit(existing)} disabled={isBusy} accessibilityRole="button" accessibilityLabel="Save intention" style={styles.iconBtn}>
                       {isBusy ? <ActivityIndicator size="small" color={colors.primary} /> : <Feather name="check" size={18} color={colors.primary} />}
                     </Pressable>
-                    <Pressable onPress={cancelEdit} hitSlop={8} style={styles.iconBtn}>
+                    <Pressable onPress={cancelEdit} accessibilityRole="button" accessibilityLabel="Cancel edit" style={styles.iconBtn}>
                       <Feather name="x" size={18} color={colors.mutedForeground} />
                     </Pressable>
                   </View>
@@ -409,16 +499,15 @@ export default function TodayScreen() {
                       {existing.text}
                     </Text>
                   </View>
-                  <Pressable onPress={() => startEdit(existing)} disabled={isBusy} hitSlop={8} style={styles.iconBtn}>
+                  <Pressable onPress={() => startEdit(existing)} disabled={isBusy} accessibilityRole="button" accessibilityLabel="Edit intention" style={styles.iconBtn}>
                     <Feather name="edit-2" size={16} color={colors.mutedForeground} />
                   </Pressable>
-                  <Pressable onPress={() => confirmRemove(existing)} disabled={isBusy} hitSlop={8} style={styles.iconBtn}>
+                  <Pressable onPress={() => confirmRemove(existing)} disabled={isBusy} accessibilityRole="button" accessibilityLabel="Remove intention" style={styles.iconBtn}>
                     <Feather name="trash-2" size={16} color={colors.mutedForeground} />
                   </Pressable>
                 </View>
               );
             }
-            const draftIdx = slot - total;
             return (
               <View key={slot} style={styles.row}>
                 <View style={[styles.numEmpty, { borderColor: colors.primary + "4D" }]}>
@@ -427,10 +516,15 @@ export default function TodayScreen() {
                   </Text>
                 </View>
                 <TextInput
-                  value={drafts[draftIdx] ?? ""}
-                  onChangeText={(v) =>
-                    setDrafts((d) => d.map((x, idx) => (idx === draftIdx ? v : x)))
-                  }
+                  testID={`intention-draft-${slot}`}
+                  accessibilityLabel={`Intention ${slot + 1}`}
+                  value={drafts[slot] ?? ""}
+                  onChangeText={(v) => {
+                    draftDayRef.current = dayKey;
+                    setDrafts((d) => ({ ...d, [slot]: v }));
+                  }}
+                  onSubmitEditing={() => void persistDraft(slot)}
+                  onBlur={() => void persistDraft(slot)}
                   placeholder={PLACEHOLDERS[slot]}
                   placeholderTextColor={colors.mutedForeground + "99"}
                   style={[
@@ -444,11 +538,14 @@ export default function TodayScreen() {
           })}
 
           <Pressable
-            onPress={handleSet}
-            disabled={!canSave}
+            testID="button-begin-day"
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !canBegin }}
+            onPress={() => void handleBegin()}
+            disabled={!canBegin}
             style={({ pressed }) => [
               styles.primaryBtn,
-              { backgroundColor: colors.primary, opacity: !canSave ? 0.4 : pressed ? 0.85 : 1 },
+              { backgroundColor: colors.primary, opacity: !canBegin ? 0.4 : pressed ? 0.85 : 1 },
             ]}
           >
             {createIntention.isPending ? (
@@ -456,7 +553,7 @@ export default function TodayScreen() {
             ) : (
               <>
                 <Text style={[styles.primaryBtnText, { color: colors.primaryForeground }]}>
-                  Set My Intentions
+                  {total >= 1 ? "Begin My Day" : "Set My Intentions"}
                 </Text>
                 <Feather name="arrow-right" size={16} color={colors.primaryForeground} />
               </>
@@ -472,6 +569,7 @@ export default function TodayScreen() {
   // ---- Active state: track today's intentions ----
   return (
     <ScrollView
+      keyboardShouldPersistTaps="handled"
       style={[styles.screen, { backgroundColor: colors.background }]}
       contentContainerStyle={{ paddingTop: contentTopPad, paddingBottom: contentBottomPad, paddingHorizontal: 20 }}
       refreshControl={
@@ -492,7 +590,7 @@ export default function TodayScreen() {
           <Feather name="calendar" size={16} color={colors.primary} />
           <View style={{ flex: 1 }}>
             <Text style={[styles.reviewBannerTitle, { color: colors.primary }]}>Year in Review</Text>
-            <Text style={[styles.reviewBannerSub, { color: colors.mutedForeground }]}>Your {new Date().getFullYear()}, wrapped.</Text>
+            <Text style={[styles.reviewBannerSub, { color: colors.mutedForeground }]}>Your {now.getFullYear()}, wrapped.</Text>
           </View>
           <Feather name="arrow-right" size={14} color={colors.primary} />
         </Pressable>
@@ -519,7 +617,7 @@ export default function TodayScreen() {
         <View style={styles.ringRow}>
           <View style={styles.ringWrap}>
             <View>
-              <CompletionRing completed={completed} total={total} />
+              <CompletionRing completed={completed} total={3} />
               {celebrating && (
                 <Animated.View
                   testID="intentions-celebration"
@@ -536,7 +634,7 @@ export default function TodayScreen() {
               )}
             </View>
             <Text style={[styles.ringLabel, { color: colors.mutedForeground }]}>
-              {allDone ? "ALL COMPLETE" : `${completed} OF ${total} DONE`}
+              {allDone ? "ALL COMPLETE" : `${completed} OF 3 DONE`}
             </Text>
           </View>
         </View>
@@ -559,20 +657,22 @@ export default function TodayScreen() {
                     value={editText}
                     onChangeText={setEditText}
                     onSubmitEditing={() => saveEdit(intention)}
+                    onBlur={() => saveEdit(intention)}
+                    accessibilityLabel="Edit intention"
                     style={[
                       styles.editInput,
                       { backgroundColor: colors.background, borderColor: colors.primary + "66", color: colors.foreground },
                     ]}
                     returnKeyType="done"
                   />
-                  <Pressable onPress={() => saveEdit(intention)} disabled={isBusy} hitSlop={8} style={styles.iconBtn}>
+                  <Pressable onPress={() => saveEdit(intention)} disabled={isBusy} accessibilityRole="button" accessibilityLabel="Save intention" style={styles.iconBtn}>
                     {isBusy ? (
                       <ActivityIndicator size="small" color={colors.primary} />
                     ) : (
                       <Feather name="check" size={18} color={colors.primary} />
                     )}
                   </Pressable>
-                  <Pressable onPress={cancelEdit} hitSlop={8} style={styles.iconBtn}>
+                  <Pressable onPress={cancelEdit} accessibilityRole="button" accessibilityLabel="Cancel edit" style={styles.iconBtn}>
                     <Feather name="x" size={18} color={colors.mutedForeground} />
                   </Pressable>
                 </View>
@@ -584,6 +684,9 @@ export default function TodayScreen() {
                 <Pressable
                   onPress={() => toggle(intention)}
                   disabled={isBusy}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: intention.isCompleted, disabled: isBusy }}
+                  accessibilityLabel={intention.text}
                   style={styles.intentionMain}
                 >
                   <Feather
@@ -603,15 +706,37 @@ export default function TodayScreen() {
                     {intention.text}
                   </Text>
                 </Pressable>
-                <Pressable onPress={() => startEdit(intention)} disabled={isBusy} hitSlop={8} style={styles.iconBtn}>
+                <Pressable onPress={() => startEdit(intention)} disabled={isBusy} accessibilityRole="button" accessibilityLabel="Edit intention" style={styles.iconBtn}>
                   <Feather name="edit-2" size={16} color={colors.mutedForeground} />
                 </Pressable>
-                <Pressable onPress={() => confirmRemove(intention)} disabled={isBusy} hitSlop={8} style={styles.iconBtn}>
+                <Pressable onPress={() => confirmRemove(intention)} disabled={isBusy} accessibilityRole="button" accessibilityLabel="Remove intention" style={styles.iconBtn}>
                   <Feather name="trash-2" size={16} color={colors.mutedForeground} />
                 </Pressable>
               </View>
             );
           })}
+          {freeOrders.map((slot) => (
+            <View key={`draft-${slot}`} style={[styles.row, { marginBottom: 0, paddingHorizontal: 8 }]}>
+              <View style={[styles.numEmpty, { borderColor: colors.primary + "4D" }]}>
+                <Text style={{ color: colors.primary, fontFamily: fonts.serifMedium, fontSize: 14 }}>{slot + 1}</Text>
+              </View>
+              <TextInput
+                testID={`intention-draft-${slot}`}
+                accessibilityLabel={`Intention ${slot + 1}`}
+                value={drafts[slot] ?? ""}
+                onChangeText={(v) => {
+                  draftDayRef.current = dayKey;
+                  setDrafts((d) => ({ ...d, [slot]: v }));
+                }}
+                onSubmitEditing={() => void persistDraft(slot)}
+                onBlur={() => void persistDraft(slot)}
+                placeholder={PLACEHOLDERS[slot]}
+                placeholderTextColor={colors.mutedForeground + "99"}
+                style={[styles.input, { backgroundColor: colors.background, borderColor: colors.border, color: colors.foreground }]}
+                returnKeyType="done"
+              />
+            </View>
+          ))}
         </View>
 
         {allDone && (
@@ -732,7 +857,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 15,
   },
-  iconBtn: { width: 34, height: 34, alignItems: "center", justifyContent: "center" },
+  iconBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   reviewBanner: {
     flexDirection: "row",
     alignItems: "center",

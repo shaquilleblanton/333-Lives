@@ -2,7 +2,7 @@ import { useAuth } from "@clerk/expo";
 import { Redirect, Stack } from "expo-router";
 import React, { useEffect, useState } from "react";
 
-import { postAuthHref, takePendingInvite } from "@/utils/inviteToken";
+import { postAuthHref, readPendingInvite } from "@/utils/inviteToken";
 import { ActivityIndicator, View } from "react-native";
 
 import { useColors } from "@/hooks/useColors";
@@ -15,7 +15,7 @@ export default function AuthLayout() {
   useEffect(() => {
     if (!isSignedIn) return;
     let live = true;
-    takePendingInvite().then((t) => { if (live) setPending(t); });
+    readPendingInvite().then((t) => { if (live) setPending(t); });
     return () => { live = false; };
   }, [isSignedIn]);
 

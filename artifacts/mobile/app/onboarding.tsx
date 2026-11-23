@@ -1,4 +1,4 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { completeOnboarding } from "@/utils/onboarding";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
@@ -80,16 +80,16 @@ export default function OnboardingScreen() {
   const viewabilityConfig = useRef({ viewAreaCoveragePercentThreshold: 50 }).current;
 
   async function handleGetStarted() {
-    await AsyncStorage.setItem("hasSeenOnboarding", "true");
-    router.replace("/(auth)/sign-in" as any);
+    await completeOnboarding(href => router.replace(href));
   }
 
   function handleSkip() {
-    flatListRef.current?.scrollToIndex({ index: SLIDES.length - 1, animated: true });
+    void handleGetStarted();
   }
 
   function handleNext() {
     if (activeIndex < SLIDES.length - 1) {
+      setActiveIndex(activeIndex + 1);
       flatListRef.current?.scrollToIndex({ index: activeIndex + 1, animated: true });
     } else {
       handleGetStarted();
@@ -103,7 +103,8 @@ export default function OnboardingScreen() {
       {/* Skip button */}
       {!isLast && (
         <SafeAreaView edges={["top"]} style={styles.skipRow}>
-          <Pressable onPress={handleSkip} style={styles.skipBtn}>
+          <Pressable onPress={handleSkip} style={[styles.skipBtn, { minHeight: 44, minWidth: 44, justifyContent: "center" }]}
+            accessibilityRole="button" accessibilityLabel="Skip introduction" testID="onboarding-skip">
             <Text style={[styles.skipText, { color: colors.mutedForeground }]}>Skip</Text>
           </Pressable>
         </SafeAreaView>
@@ -115,6 +116,7 @@ export default function OnboardingScreen() {
         data={SLIDES}
         keyExtractor={(item) => item.id}
         horizontal
+        getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
         pagingEnabled
         showsHorizontalScrollIndicator={false}
         onViewableItemsChanged={onViewableItemsChanged}
@@ -146,6 +148,9 @@ export default function OnboardingScreen() {
       <SafeAreaView edges={["bottom"]} style={styles.ctaArea}>
         <Pressable
           onPress={handleNext}
+          accessibilityRole="button"
+          accessibilityLabel={isLast ? "Get Started" : "Next"}
+          testID="onboarding-continue"
           style={({ pressed }) => [
             styles.ctaBtn,
             { backgroundColor: colors.primary, opacity: pressed ? 0.85 : 1 },

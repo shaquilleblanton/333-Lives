@@ -45,6 +45,7 @@ import { ErrorRetryView } from "@/components/ErrorRetryView";
 import { legacyStorageUrl } from "@/utils/media";
 import { signedMedia } from "@/utils/signedMedia";
 import { SignedImage } from "@/components/SignedImage";
+import { SignedAudioButton } from "@/components/SignedAudioButton";
 import * as WebBrowser from "expo-web-browser";
 
 const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
@@ -420,6 +421,16 @@ function AlbumView({ collection, onBack }: { collection: MemoryCollection; onBac
               <Text style={{ color: "#fff", marginTop: 8, fontFamily: fonts.body }}>
                 {itemKind(lightboxItem) === "audio" ? "Voice Note" : "Document"}
               </Text>
+              {itemKind(lightboxItem) === "audio" ? (
+                <SignedAudioButton
+                  testID="button-play-collection-audio"
+                  accessUrl={lightboxItem.mediaAccessUrl}
+                  legacyPath={lightboxItem.mediaUrl}
+                  mediaRef={{ resource: "collection-item", id: lightboxItem.id }}
+                  color="#fff"
+                  borderColor="#ffffff66"
+                />
+              ) : (
               <Pressable
                 testID="button-open-collection-media"
                 onPress={async () => {
@@ -429,8 +440,9 @@ function AlbumView({ collection, onBack }: { collection: MemoryCollection; onBac
                 }}
                 style={{ marginTop: 14, borderWidth: 1, borderColor: "#ffffff66", borderRadius: 999, paddingHorizontal: 18, paddingVertical: 8 }}
               >
-                <Text style={{ color: "#fff", fontFamily: fonts.sub }}>{itemKind(lightboxItem) === "audio" ? "Play" : "Open"}</Text>
+                <Text style={{ color: "#fff", fontFamily: fonts.sub }}>Open</Text>
               </Pressable>
+              )}
             </View>
           ) : null}
           {lightboxItem?.caption ? (

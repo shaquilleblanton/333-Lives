@@ -142,7 +142,7 @@ export const createMediaAccessBodyIndexMax = 9;
 
 
 export const CreateMediaAccessBody = zod.object({
-  "resource": zod.enum(['memo', 'person', 'family-member', 'collection', 'collection-item', 'story-answer', 'life-event', 'pulse-post', 'avatar', 'vault']),
+  "resource": zod.enum(['memo', 'person', 'family-member', 'collection', 'collection-item', 'story-answer', 'life-event', 'pulse-post', 'avatar', 'vault', 'message', 'legacy-letter']),
   "id": zod.number(),
   "index": zod.number().min(createMediaAccessBodyIndexMin).max(createMediaAccessBodyIndexMax).optional()
 })
@@ -307,6 +307,7 @@ export const GetMessagesResponseItem = zod.object({
   "title": zod.string(),
   "content": zod.string().nullish(),
   "audioUrl": zod.string().nullish(),
+  "audioAccessUrl": zod.string().nullish().describe('Short-lived signed playback URL, absent while sealed.'),
   "type": zod.enum(['text', 'audio', 'video']),
   "unlockDate": zod.coerce.date(),
   "isUnlocked": zod.boolean().describe('True only when the content is included (date reached and no passcode).'),
@@ -337,6 +338,7 @@ export const CreateMessageResponse = zod.object({
   "title": zod.string(),
   "content": zod.string().nullish(),
   "audioUrl": zod.string().nullish(),
+  "audioAccessUrl": zod.string().nullish().describe('Short-lived signed playback URL, absent while sealed.'),
   "type": zod.enum(['text', 'audio', 'video']),
   "unlockDate": zod.coerce.date(),
   "isUnlocked": zod.boolean().describe('True only when the content is included (date reached and no passcode).'),
@@ -360,6 +362,7 @@ export const GetMessageResponse = zod.object({
   "title": zod.string(),
   "content": zod.string().nullish(),
   "audioUrl": zod.string().nullish(),
+  "audioAccessUrl": zod.string().nullish().describe('Short-lived signed playback URL, absent while sealed.'),
   "type": zod.enum(['text', 'audio', 'video']),
   "unlockDate": zod.coerce.date(),
   "isUnlocked": zod.boolean().describe('True only when the content is included (date reached and no passcode).'),
@@ -401,6 +404,7 @@ export const UnlockMessageResponse = zod.object({
   "type": zod.enum(['text', 'audio', 'video']),
   "content": zod.string().nullish(),
   "audioUrl": zod.string().nullish(),
+  "audioAccessUrl": zod.string().nullish().describe('Short-lived playback capability issued only after successful unlock.'),
   "recipientName": zod.string().nullish(),
   "unlockDate": zod.coerce.date()
 })
@@ -943,6 +947,27 @@ export const DeleteHabitParams = zod.object({
 
 export const DeleteHabitResponse = zod.object({
   "success": zod.boolean()
+})
+
+
+/**
+ * @summary Change only today's existing check-in mood
+ */
+export const UpdateHabitCheckinParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const UpdateHabitCheckinBody = zod.object({
+  "status": zod.enum(['great', 'okay', 'struggling'])
+})
+
+export const UpdateHabitCheckinResponse = zod.object({
+  "id": zod.number(),
+  "habitId": zod.number(),
+  "date": zod.coerce.date(),
+  "status": zod.enum(['great', 'okay', 'struggling']),
+  "note": zod.string().nullish(),
+  "createdAt": zod.coerce.date()
 })
 
 
@@ -2322,6 +2347,7 @@ export const GetLegacyLettersResponseItem = zod.object({
   "isSealed": zod.boolean(),
   "mediaType": zod.enum(['text', 'voice', 'video']),
   "mediaUrl": zod.string().optional(),
+  "mediaAccessUrl": zod.string().nullish().describe('Owner-only short-lived playback link for a stored recording.'),
   "mediaDurationSec": zod.number().optional(),
   "promptText": zod.string().optional(),
   "deliveredAt": zod.coerce.date().optional(),
@@ -2365,6 +2391,7 @@ export const CreateLegacyLetterResponse = zod.object({
   "isSealed": zod.boolean(),
   "mediaType": zod.enum(['text', 'voice', 'video']),
   "mediaUrl": zod.string().optional(),
+  "mediaAccessUrl": zod.string().nullish().describe('Owner-only short-lived playback link for a stored recording.'),
   "mediaDurationSec": zod.number().optional(),
   "promptText": zod.string().optional(),
   "deliveredAt": zod.coerce.date().optional(),
@@ -2394,6 +2421,7 @@ export const GetLegacyLetterResponse = zod.object({
   "isSealed": zod.boolean(),
   "mediaType": zod.enum(['text', 'voice', 'video']),
   "mediaUrl": zod.string().optional(),
+  "mediaAccessUrl": zod.string().nullish().describe('Owner-only short-lived playback link for a stored recording.'),
   "mediaDurationSec": zod.number().optional(),
   "promptText": zod.string().optional(),
   "deliveredAt": zod.coerce.date().optional(),
@@ -2439,6 +2467,7 @@ export const UpdateLegacyLetterResponse = zod.object({
   "isSealed": zod.boolean(),
   "mediaType": zod.enum(['text', 'voice', 'video']),
   "mediaUrl": zod.string().optional(),
+  "mediaAccessUrl": zod.string().nullish().describe('Owner-only short-lived playback link for a stored recording.'),
   "mediaDurationSec": zod.number().optional(),
   "promptText": zod.string().optional(),
   "deliveredAt": zod.coerce.date().optional(),
@@ -2480,6 +2509,7 @@ export const SealLegacyLetterResponse = zod.object({
   "isSealed": zod.boolean(),
   "mediaType": zod.enum(['text', 'voice', 'video']),
   "mediaUrl": zod.string().optional(),
+  "mediaAccessUrl": zod.string().nullish().describe('Owner-only short-lived playback link for a stored recording.'),
   "mediaDurationSec": zod.number().optional(),
   "promptText": zod.string().optional(),
   "deliveredAt": zod.coerce.date().optional(),
@@ -2509,6 +2539,7 @@ export const UnsealLegacyLetterResponse = zod.object({
   "isSealed": zod.boolean(),
   "mediaType": zod.enum(['text', 'voice', 'video']),
   "mediaUrl": zod.string().optional(),
+  "mediaAccessUrl": zod.string().nullish().describe('Owner-only short-lived playback link for a stored recording.'),
   "mediaDurationSec": zod.number().optional(),
   "promptText": zod.string().optional(),
   "deliveredAt": zod.coerce.date().optional(),

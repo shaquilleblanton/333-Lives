@@ -17,6 +17,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 // ── Mocks ──────────────────────────────────────────────────────────────────
 
+jest.mock("@react-native-community/datetimepicker", () => {
+  const { Pressable, Text } = require("react-native");
+  return function Picker(props: any) {
+    return <Pressable testID="stub-pick" onPress={() => props.onChange({ type: "set" }, new Date(2015, 5, 1))}><Text>Pick</Text></Pressable>;
+  };
+});
 jest.mock("expo-image-picker", () => ({
   requestCameraPermissionsAsync: jest.fn(() => Promise.resolve({ status: "denied" })),
   requestMediaLibraryPermissionsAsync: jest.fn(() => Promise.resolve({ status: "denied" })),
@@ -254,7 +260,7 @@ describe("Timeline: createLifeEvent onError guard", () => {
     });
 
     const user = userEvent.setup();
-    const { getByLabelText, getByPlaceholderText, getByText } = await render(
+    const { getByLabelText, getByPlaceholderText, getByText, getByTestId } = await render(
       withProviders(<TimelineScreen />)
     );
 
@@ -267,7 +273,10 @@ describe("Timeline: createLifeEvent onError guard", () => {
       getByPlaceholderText("Graduated college, got married…"),
       "First job"
     );
-    await user.type(getByPlaceholderText("YYYY-MM-DD"), "2015-06-01");
+    // Phase3B: exact dates come from the native picker (stubbed).
+    await user.press(getByTestId("input-event-date"));
+    await user.press(getByTestId("stub-pick"));
+    await user.press(getByTestId("input-event-date-done"));
 
     // Press Save → handleSave() → createEvent.mutate() → onError fires.
     await user.press(getByText("Save"));

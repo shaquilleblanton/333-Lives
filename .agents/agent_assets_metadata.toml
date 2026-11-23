@@ -442,3 +442,17 @@ mtime_ms = 1795390693608
 storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:f20274bb-315d-4596-94ff-37f419304b95/e21cfffa-6143-45fe-8d25-71a6b3619352/4c60c3cf-d1a2-42cc-b704-167b44dfe3de"
 storage_version_token = "1795390736759086"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "eWx5UZhVkPBkZ7b5GOmYw"
+uri = "file://docs/phase3b-report.md"
+type = "text"
+title = "Phase 3B implementation report"
+description = "Complete 114-file inventory, decisions, 602 passing tests, verification limits and next native-build requirements."
+logical_id = "568e1786-5a93-4b34-8660-d2859a107fb9"
+content_hash = "sha256:f337f4d29f50ee6e8378ecc84e4eaf0e0c9019fb8b2abba83e5edfaeec92a01c"
+size = 24344
+mtime_ms = 1795396361458
+storage_uri = "gcs://replit-rams-assets-riker/rams/assets/repl:f20274bb-315d-4596-94ff-37f419304b95/568e1786-5a93-4b34-8660-d2859a107fb9/19b06dec-068d-4b6d-9876-6f902d4734ab"
+storage_version_token = "1795396402905600"
+content_type = "text/markdown"

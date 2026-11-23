@@ -7,12 +7,12 @@ import {
   useSealLegacyLetter,
   useUnsealLegacyLetter,
   getGetLegacyLettersQueryKey,
+  parseLocalDay,
   requestUploadUrl,
   cleanupLegacyLetterUpload,
 } from "@workspace/api-client-react";
 import type { LegacyLetter } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { router } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import {
@@ -25,7 +25,6 @@ import {
   useAudioRecorderState,
 } from "expo-audio";
 import * as Sharing from "expo-sharing";
-import { useAuth } from "@clerk/expo";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -47,31 +46,42 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ErrorRetryView } from "@/components/ErrorRetryView";
 import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
+import { signedMedia } from "@/utils/signedMedia";
+import { ScreenBackButton } from "@/components/ScreenBackButton";
+import { DateTimeField } from "@/components/DateTimeField";
 
 const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
 const WEB_BOTTOM_INSET = Platform.OS === "web" ? 100 : 0;
 
 const TRIGGER_TYPES = ["date", "milestone", "manual", "if_gone"] as const;
 type TriggerType = typeof TRIGGER_TYPES[number];
+/** Only these can be chosen for new letters; nothing is delivered automatically yet. */
+const NEW_TRIGGER_TYPES: TriggerType[] = ["manual", "date"];
 
-const TRIGGER_LABELS: Record<TriggerType, string> = {
-  date: "On a Date",
-  milestone: "At a Milestone",
-  if_gone: "If I'm Gone",
-  manual: "Manual Send",
+export const TRIGGER_LABELS: Record<TriggerType, string> = {
+  date: "Opens for you on a date",
+  milestone: "Milestone (saved, not sent automatically)",
+  if_gone: "If I'm gone (saved, not sent automatically)",
+  manual: "Keep until I share it",
 };
 
 const TRIGGER_ICONS: Record<TriggerType, keyof typeof Feather.glyphMap> = {
   date: "calendar",
   milestone: "flag",
   if_gone: "heart",
-  manual: "send",
+  manual: "bookmark",
 };
+
+export function triggerDayLabel(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const d = parseLocalDay(value.slice(0, 10));
+  return d ? d.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }) : null;
+}
 
 function LetterCard({ letter, onPress }: { letter: LegacyLetter; onPress: () => void }) {
   const colors = useColors();
-  const trigger = TRIGGER_LABELS[letter.triggerType as TriggerType] ?? "Manual";
-  const triggerIcon = TRIGGER_ICONS[letter.triggerType as TriggerType] ?? "send";
+  const trigger = TRIGGER_LABELS[letter.triggerType as TriggerType] ?? "Kept privately";
+  const triggerIcon = TRIGGER_ICONS[letter.triggerType as TriggerType] ?? "bookmark";
 
   return (
     <Pressable
@@ -141,9 +151,9 @@ function LetterDetailModal({ letter, onClose, onSeal, onUnseal, onEdit, onDelete
           <View style={[styles.metaCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <Text style={[styles.metaRow, { color: colors.mutedForeground }]}>To: <Text style={{ color: colors.foreground }}>{letter.recipientName}</Text></Text>
             {letter.recipientRelation ? <Text style={[styles.metaRow, { color: colors.mutedForeground }]}>Relation: <Text style={{ color: colors.foreground }}>{letter.recipientRelation}</Text></Text> : null}
-            <Text style={[styles.metaRow, { color: colors.mutedForeground }]}>Delivery: <Text style={{ color: colors.foreground }}>{TRIGGER_LABELS[letter.triggerType as TriggerType] ?? letter.triggerType}</Text></Text>
+            <Text style={[styles.metaRow, { color: colors.mutedForeground }]}>When: <Text style={{ color: colors.foreground }}>{TRIGGER_LABELS[letter.triggerType as TriggerType] ?? letter.triggerType}</Text></Text>
             <Text style={[styles.metaRow, { color: colors.mutedForeground }]}>Status: <Text style={{ color: letter.isSealed ? colors.accent : colors.mutedForeground }}>{letter.status}</Text></Text>
-            {letter.triggerDate ? <Text style={[styles.metaRow, { color: colors.mutedForeground }]}>Date: <Text style={{ color: colors.foreground }}>{new Date(letter.triggerDate + "T12:00:00").toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}</Text></Text> : null}
+            {triggerDayLabel(letter.triggerDate) ? <Text style={[styles.metaRow, { color: colors.mutedForeground }]}>Date: <Text style={{ color: colors.foreground }}>{triggerDayLabel(letter.triggerDate)}</Text></Text> : null}
           </View>
 
           <LetterMedia letter={letter} />
@@ -198,10 +208,6 @@ type MediaType = "text" | "voice" | "video";
 type PendingMedia = { uri: string; name: string; mimeType: string; size?: number };
 type UploadedPendingMedia = { uri: string; mediaType: MediaType; objectPath: string; saveAmbiguous: boolean };
 
-function storageUrl(objectPath: string) {
-  return `https://${process.env.EXPO_PUBLIC_DOMAIN}/api/storage${objectPath}`;
-}
-
 function notifyError(title: string, message: string) {
   if (Platform.OS === "web") window.alert(`${title}\n${message}`);
   else Alert.alert(title, message);
@@ -240,11 +246,15 @@ function mediaMimeType(type: MediaType, uri: string, provided?: string | null) {
   return "audio/mp4";
 }
 
+/** Persisted letters only: owner-only signed URL, re-minted when stale. Never the raw storage path. */
+function signedLetterUrl(letter: LegacyLetter) {
+  return signedMedia.fresh(letter.mediaAccessUrl, null, { resource: "legacy-letter", id: letter.id });
+}
+
 function LetterMedia({ letter }: { letter: LegacyLetter }) {
   const colors = useColors();
   const player = useAudioPlayer();
   const status = useAudioPlayerStatus(player);
-  const { getToken } = useAuth();
   const [isOpening, setIsOpening] = useState(false);
   const [playing, setPlaying] = useState(false);
 
@@ -259,10 +269,10 @@ function LetterMedia({ letter }: { letter: LegacyLetter }) {
         setPlaying(false);
         return;
       }
-      const token = await getToken();
-      if (!token) throw new Error("Sign in to listen to this recording.");
+      const url = await signedLetterUrl(letter);
+      if (!url) throw new Error("No signed URL.");
       await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
-      player.replace({ uri: storageUrl(letter.mediaUrl!), headers: { Authorization: `Bearer ${token}` } });
+      player.replace({ uri: url });
       player.play();
       setPlaying(true);
     } catch {
@@ -271,18 +281,16 @@ function LetterMedia({ letter }: { letter: LegacyLetter }) {
   }
 
   async function openVideo() {
-    if (!letter.mediaUrl || isOpening) return;
+    if (!letter.mediaAccessUrl || isOpening) return;
     setIsOpening(true);
     let localUri: string | null = null;
     try {
-      const token = await getToken();
-      if (!token) throw new Error("Sign in to open this attachment.");
+      const url = await signedLetterUrl(letter);
+      if (!url) throw new Error("No signed URL.");
       if (!FileSystem.cacheDirectory) throw new Error("Device cache is unavailable.");
-      const ext = letter.mediaUrl.toLowerCase().includes(".mov") ? ".mov" : ".mp4";
+      const ext = (letter.mediaUrl ?? "").toLowerCase().includes(".mov") ? ".mov" : ".mp4";
       localUri = `${FileSystem.cacheDirectory}legacy-letter-${letter.id}-${Date.now()}${ext}`;
-      const result = await FileSystem.downloadAsync(storageUrl(letter.mediaUrl), localUri, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const result = await FileSystem.downloadAsync(url, localUri);
       if (result.status < 200 || result.status >= 300) throw new Error(`Download failed (${result.status}).`);
       if (!(await Sharing.isAvailableAsync())) throw new Error("File sharing is not available on this device.");
       await Sharing.shareAsync(result.uri, { mimeType: result.mimeType ?? "video/mp4", dialogTitle: letter.title });
@@ -294,11 +302,11 @@ function LetterMedia({ letter }: { letter: LegacyLetter }) {
     }
   }
 
-  if (!letter.mediaUrl || letter.mediaType === "text") return null;
+  if ((!letter.mediaAccessUrl && !letter.mediaUrl) || letter.mediaType === "text") return null;
   return (
     <View style={[styles.mediaCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
       {letter.mediaType === "voice" ? (
-        <Pressable accessibilityLabel={playing ? "Pause voice letter" : "Play voice letter"} onPress={toggleAudio} style={styles.mediaAction}>
+        <Pressable accessibilityRole="button" accessibilityLabel={playing ? "Pause voice letter" : "Play voice letter"} onPress={toggleAudio} style={styles.mediaAction}>
           <Feather name={playing ? "pause" : "play"} size={17} color={colors.primary} />
           <Text style={[styles.actionBtnText, { color: colors.primary }]}>{playing ? "Pause Voice Letter" : "Play Voice Letter"}</Text>
         </Pressable>
@@ -336,7 +344,8 @@ function WriteModal({ visible, letter, onClose, onSave, isSaving }: {
   const [title, setTitle] = useState(letter?.title ?? "");
   const [recipientName, setRecipientName] = useState(letter?.recipientName ?? "");
   const [recipientRelation, setRecipientRelation] = useState(letter?.recipientRelation ?? "");
-  const [triggerType, setTriggerType] = useState<TriggerType>((letter?.triggerType as TriggerType) ?? "date");
+  const [triggerType, setTriggerType] = useState<TriggerType>((letter?.triggerType as TriggerType) ?? "manual");
+  const [triggerDate, setTriggerDate] = useState<string | null>(letter?.triggerDate?.slice(0, 10) ?? null);
   const [mediaType, setMediaType] = useState<MediaType>((letter?.mediaType as MediaType) ?? "text");
   const [content, setContent] = useState(letter?.content ?? "");
 
@@ -345,7 +354,8 @@ function WriteModal({ visible, letter, onClose, onSave, isSaving }: {
       setTitle(letter?.title ?? "");
       setRecipientName(letter?.recipientName ?? "");
       setRecipientRelation(letter?.recipientRelation ?? "");
-      setTriggerType((letter?.triggerType as TriggerType) ?? "date");
+      setTriggerType((letter?.triggerType as TriggerType) ?? "manual");
+      setTriggerDate(letter?.triggerDate?.slice(0, 10) ?? null);
       setMediaType((letter?.mediaType as MediaType) ?? "text");
       setContent(letter?.content ?? "");
       setPendingMedia(null);
@@ -434,7 +444,8 @@ function WriteModal({ visible, letter, onClose, onSave, isSaving }: {
     setTitle("");
     setRecipientName("");
     setRecipientRelation("");
-    setTriggerType("date");
+    setTriggerType("manual");
+    setTriggerDate(null);
     setMediaType("text");
     setContent("");
     setPendingMedia(null);
@@ -623,6 +634,7 @@ function WriteModal({ visible, letter, onClose, onSave, isSaving }: {
         recipientName: recipientName.trim(),
         recipientRelation: recipientRelation.trim() || undefined,
         triggerType,
+        ...(triggerType === "date" && triggerDate ? { triggerDate } : {}),
         mediaType,
         content: content.trim() || "",
         mediaUrl: mediaType === "text" ? null : mediaUrl,
@@ -683,15 +695,21 @@ function WriteModal({ visible, letter, onClose, onSave, isSaving }: {
             <TextInput value={recipientRelation} onChangeText={setRecipientRelation} placeholder="Relationship" placeholderTextColor={colors.mutedForeground + "99"}
               style={[styles.input, { flex: 1, backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground }]} />
           </View>
-          <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>When to deliver</Text>
+          <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>When</Text>
           <View style={[styles.pills, { marginBottom: 4 }]}>
-            {TRIGGER_TYPES.map(t => (
+            {(NEW_TRIGGER_TYPES.includes(letter?.triggerType as TriggerType) || !letter ? NEW_TRIGGER_TYPES : [...NEW_TRIGGER_TYPES, letter.triggerType as TriggerType]).map(t => (
               <Pressable key={t} onPress={() => setTriggerType(t)}
                 style={[styles.pill, { borderColor: triggerType === t ? colors.primary : colors.border, backgroundColor: triggerType === t ? colors.primary + "1A" : "transparent" }]}>
-                <Text style={[styles.pillText, { color: triggerType === t ? colors.primary : colors.mutedForeground }]}>{TRIGGER_LABELS[t]}</Text>
+                <Text style={[styles.pillText, { color: triggerType === t ? colors.primary : colors.mutedForeground }]}>{TRIGGER_LABELS[t] ?? t}</Text>
               </Pressable>
             ))}
           </View>
+          {triggerType === "date" ? (
+            <DateTimeField mode="date" label="Opens for you on" placeholder="Choose a date" value={triggerDate} onChange={setTriggerDate} clearable testID="input-letter-date" />
+          ) : null}
+          <Text style={[styles.voiceNoteSub, { color: colors.mutedForeground, textAlign: "left" }]}>
+            Letters stay private in your account. Delivery to recipients is coming later; nothing is sent automatically.
+          </Text>
 
           <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>Format</Text>
           <View style={[styles.pills, { marginBottom: 4 }]}>
@@ -848,9 +866,7 @@ export default function LegacyLettersScreen() {
         refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={colors.primary} />}
         ListHeaderComponent={
           <View style={styles.pageHeader}>
-            <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={8}>
-              <Feather name="arrow-left" size={22} color={colors.foreground} />
-            </Pressable>
+            <ScreenBackButton />
             <View style={{ flex: 1 }}>
               <Text style={[styles.pageTitle, { color: colors.foreground }]}>Legacy Letters</Text>
               <Text style={[styles.pageSub, { color: colors.mutedForeground }]}>Words that outlive the moment.</Text>

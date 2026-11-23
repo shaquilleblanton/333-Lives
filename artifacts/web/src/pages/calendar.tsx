@@ -1,9 +1,10 @@
-import { useState } from "react";
-import { useGetEvents, useCreateEvent, useDeleteEvent, getGetEventsQueryKey } from "@workspace/api-client-react";
+import { useEffect, useState } from "react";
+import { useGetEvents, useCreateEvent, useUpdateEvent, useDeleteEvent, getGetEventsQueryKey, localDateTime, parseLocalDateTime, type CalendarEvent } from "@workspace/api-client-react";
+import { ConfirmDelete } from "@/components/confirm-delete";
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay, isToday } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorRetryView } from "@/components/ui/error-retry-view";
-import { Calendar as CalendarIcon, Clock, Plus, Loader2, Unlock, Lock, CalendarCheck, EyeOff, Trash2 } from "lucide-react";
+import { Calendar as CalendarIcon, Clock, Plus, Loader2, Unlock, Lock, CalendarCheck, EyeOff, Trash2, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -43,11 +44,14 @@ export default function Calendar() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [isOpen, setIsOpen] = useState(false);
+  const [editing, setEditing] = useState<CalendarEvent | null>(null);
+  const [deleting, setDeleting] = useState<CalendarEvent | null>(null);
 
   async function handleDelete(id: number) {
     try {
       await deleteEvent.mutateAsync({ id });
       queryClient.invalidateQueries({ queryKey: getGetEventsQueryKey() });
+      setDeleting(null);
     } catch {
       toast({ title: "Failed to delete", variant: "destructive" });
     }
@@ -59,7 +63,7 @@ export default function Calendar() {
   const daysInMonth = eachDayOfInterval({ start: monthStart, end: monthEnd });
 
   const upcoming = [...(events ?? [])]
-    .filter((e) => new Date(e.startTime) >= new Date(today.setHours(0, 0, 0, 0)))
+    .filter((e) => new Date(e.startTime) >= new Date(today.getFullYear(), today.getMonth(), today.getDate()))
     .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
     .slice(0, 5);
 
@@ -72,13 +76,16 @@ export default function Calendar() {
             Your time, carefully arranged. {format(new Date(), "MMMM yyyy")}
           </p>
         </div>
-        <Button onClick={() => setIsOpen(true)} className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-full px-6">
+        <Button onClick={() => { setEditing(null); setIsOpen(true); }} className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-full px-6">
           <Plus className="w-4 h-4 mr-2" />
           New Event
         </Button>
       </header>
 
-      <EventFormDialog open={isOpen} onOpenChange={setIsOpen} />
+      <EventFormDialog open={isOpen} onOpenChange={(o) => { setIsOpen(o); if (!o) setEditing(null); }} editing={editing} />
+      <ConfirmDelete open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}
+        title="Delete this event?" description={`"${deleting?.title ?? ""}" will be removed from your schedule.`}
+        onConfirm={() => deleting && handleDelete(deleting.id)} pending={deleteEvent.isPending} />
 
       {isError ? (
         <ErrorRetryView
@@ -170,10 +177,19 @@ export default function Calendar() {
                         <WtIcon className="w-2.5 h-2.5" />{wtMeta.label}
                       </span>
                       <button
-                        onClick={() => handleDelete(event.id)}
+                        onClick={() => { setEditing(event); setIsOpen(true); }}
+                        aria-label={`Edit event ${event.title}`}
+                        data-testid={`button-edit-event-${event.id}`}
+                        className="min-w-11 min-h-11 flex items-center justify-center sm:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-primary transition-all rounded"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => setDeleting(event)}
                         disabled={deleteEvent.isPending}
-                        aria-label="Delete event"
-                        className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all p-1 rounded"
+                        aria-label={`Delete event ${event.title}`}
+                        data-testid={`button-delete-event-${event.id}`}
+                        className="min-w-11 min-h-11 flex items-center justify-center sm:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-destructive transition-all rounded"
                         title="Delete event"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -203,8 +219,9 @@ export default function Calendar() {
   );
 }
 
-function EventFormDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+function EventFormDialog({ open, onOpenChange, editing }: { open: boolean; onOpenChange: (o: boolean) => void; editing: CalendarEvent | null }) {
   const createEvent = useCreateEvent();
+  const updateEvent = useUpdateEvent();
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -214,11 +231,30 @@ function EventFormDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
   const [startTime, setStartTime] = useState("");
   const [description, setDescription] = useState("");
 
+  useEffect(() => {
+    if (!open) return;
+    setTitle(editing?.title ?? "");
+    setType((editing?.type as EventType) ?? "event");
+    setWindowType((editing?.windowType as WindowType) ?? "scheduled");
+    setStartTime(editing ? localDateTime(new Date(editing.startTime)) : "");
+    setDescription(editing?.description ?? "");
+  }, [open, editing]);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !startTime) return;
+    const instant = parseLocalDateTime(startTime);
+    if (!instant) return;
+    const body = { title: title.trim(), type, windowType, startTime: instant.toISOString(), description: description.trim() || undefined };
+    if (editing) {
+      updateEvent.mutate({ id: editing.id, data: { ...body, description: description.trim() } }, {
+        onSuccess: () => { queryClient.invalidateQueries({ queryKey: getGetEventsQueryKey() }); onOpenChange(false); },
+        onError: () => toast({ variant: "destructive", title: "Couldn't save event", description: "Please check your details and try again." }),
+      });
+      return;
+    }
     createEvent.mutate(
-      { data: { title: title.trim(), type, windowType, startTime: new Date(startTime).toISOString(), description: description.trim() || undefined } },
+      { data: body },
       {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: getGetEventsQueryKey() });
@@ -234,7 +270,7 @@ function EventFormDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[500px] bg-background border-border">
         <DialogHeader>
-          <DialogTitle className="font-serif text-2xl">New Event</DialogTitle>
+          <DialogTitle className="font-serif text-2xl">{editing ? "Edit Event" : "New Event"}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4 pt-4">
           <div className="space-y-2">
@@ -295,9 +331,9 @@ function EventFormDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
 
           <div className="flex justify-end gap-3 pt-4">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" disabled={!title.trim() || !startTime || createEvent.isPending} className="bg-primary text-primary-foreground hover:bg-primary/90">
-              {createEvent.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              Add Event
+            <Button type="submit" disabled={!title.trim() || !startTime || createEvent.isPending || updateEvent.isPending} className="bg-primary text-primary-foreground hover:bg-primary/90">
+              {(createEvent.isPending || updateEvent.isPending) && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              {editing ? "Save Event" : "Add Event"}
             </Button>
           </div>
         </form>

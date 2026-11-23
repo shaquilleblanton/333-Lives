@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils";
 import { Logo333 } from "@/components/logo";
 import { useGetMe } from "@workspace/api-client-react";
 import { SignedImg } from "@/components/signed-media";
+import { useLocalDayRollover } from "@/lib/today";
 
 const NAV_ITEMS = [
   { href: "/", label: "Home", icon: Home },
@@ -131,6 +132,7 @@ function FeedbackNudgeBanner() {
 export function Layout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
+  useLocalDayRollover();
 
   const primaryItems = MOBILE_PRIMARY
     .map((href) => NAV_ITEMS.find((i) => i.href === href))

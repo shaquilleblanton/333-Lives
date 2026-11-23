@@ -33,6 +33,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthTokenBridge } from "@/components/AuthTokenBridge";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ThemeProvider } from "@/contexts/ThemeContext";
+import { subscribeOnboardingComplete } from "@/utils/onboarding";
 
 // Crash reporting — no-ops when EXPO_PUBLIC_SENTRY_DSN is absent (dev builds).
 Sentry.init({
@@ -58,6 +59,7 @@ function RootLayoutNav() {
   const pathname = usePathname();
   // Invite deep links must survive first launch, so skip the tour redirect there.
   const onInvite = pathname?.startsWith("/invite") ?? false;
+  useEffect(() => subscribeOnboardingComplete(() => setHasSeenOnboarding(true)), []);
 
   useEffect(() => {
     AsyncStorage.getItem("hasSeenOnboarding")
@@ -77,12 +79,13 @@ function RootLayoutNav() {
 
   return (
     <>
-      {!hasSeenOnboarding && !onInvite && <Redirect href={"/onboarding" as any} />}
+      {!hasSeenOnboarding && !onInvite && pathname !== "/onboarding" && <Redirect href={"/onboarding" as any} />}
       <Stack screenOptions={{ headerBackTitle: "Back" }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
         <Stack.Screen name="onboarding" options={{ headerShown: false, animation: "fade" }} />
         <Stack.Screen name="day-detail" options={{ headerShown: false }} />
+        <Stack.Screen name="review" options={{ headerShown: false }} />
         <Stack.Screen name="help" options={{ headerShown: false }} />
         <Stack.Screen name="instructions" options={{ headerShown: false }} />
         <Stack.Screen name="invite/[token]" options={{ headerShown: false }} />
@@ -132,8 +135,8 @@ function RootLayout() {
             </View>
           </ClerkLoading>
           <ClerkLoaded>
-            <AuthTokenBridge />
             <QueryClientProvider client={queryClient}>
+              <AuthTokenBridge />
               <GestureHandlerRootView>
                 <KeyboardProvider>
                   <RootLayoutNav />

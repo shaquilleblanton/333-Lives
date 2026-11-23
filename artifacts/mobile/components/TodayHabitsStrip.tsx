@@ -1,37 +1,45 @@
 import { Feather } from "@expo/vector-icons";
-import { useQueryClient } from "@tanstack/react-query";
-import {
-  getGetHabitsQueryKey,
-  useCheckInHabit,
-  useGetHabits,
-} from "@workspace/api-client-react";
-import * as Haptics from "expo-haptics";
+import { useGetHabits } from "@workspace/api-client-react";
 import { router } from "expo-router";
-import React from "react";
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import React, { useState } from "react";
+import { ActivityIndicator, Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
+import { useHabitActions, type HabitMood } from "@/hooks/useHabitActions";
 
 /** Compact habits strip for Today: one-tap check-in, streaks, link to Habits. */
 export function TodayHabitsStrip() {
   const colors = useColors();
-  const qc = useQueryClient();
   const { data, isLoading, isError, refetch } = useGetHabits();
-  const checkIn = useCheckInHabit();
+  const { checkInHabit, undoHabit, setHabitMood, isBusy } = useHabitActions();
+  const [webPicker, setWebPicker] = useState<{ id: number; name: string; checked: boolean } | null>(null);
+  const MOODS: { value: HabitMood; label: string }[] = [
+    { value: "great", label: "Great" },
+    { value: "okay", label: "Okay" },
+    { value: "struggling", label: "Struggling" },
+  ];
   const habits = (data ?? []).filter((h) => !!h?.id);
   const done = habits.filter((h) => h.checkedInToday).length;
 
   function tap(id: number, already: boolean) {
-    if (already || checkIn.isPending) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    checkIn.mutate(
-      { id, data: { status: "great" } },
-      {
-        onSuccess: () => qc.invalidateQueries({ queryKey: getGetHabitsQueryKey() }),
-        onError: () => Alert.alert("Couldn't check in", "Please try again."),
-      },
-    );
+    if (already) undoHabit(id);
+    else checkInHabit(id, "great");
+  }
+
+  function hold(id: number, name: string, already: boolean) {
+    const pick = (m: HabitMood) => () => setHabitMood(id, m, already);
+    if (Platform.OS === "web") {
+      // Alert button arrays are native-only; use an in-app sheet on web.
+      setWebPicker({ id, name, checked: already });
+      return;
+    }
+    Alert.alert(name, already ? "Change today's mood" : "How did it go?", [
+      { text: "Great", onPress: pick("great") },
+      { text: "Okay", onPress: pick("okay") },
+      { text: "Struggling", onPress: pick("struggling") },
+      { text: "Cancel", style: "cancel" },
+    ]);
   }
 
   return (
@@ -66,7 +74,7 @@ export function TodayHabitsStrip() {
       ) : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.row}>
           {habits.map((h) => {
-            const busy = checkIn.isPending && checkIn.variables?.id === h.id;
+            const busy = isBusy(h.id);
             const on = h.checkedInToday;
             return (
               <Pressable
@@ -74,10 +82,12 @@ export function TodayHabitsStrip() {
                 testID={`today-habit-${h.id}`}
                 accessibilityRole="button"
                 accessibilityState={{ checked: on, busy }}
-                accessibilityLabel={`${h.name}${on ? ", done today" : ", tap to check in"}`}
+                accessibilityLabel={`${h.name}${on ? ", done today, tap to undo" : ", tap to check in, hold to choose mood"}`}
                 onPress={() => tap(h.id, on)}
+                onLongPress={() => hold(h.id, h.name, on)}
                 style={({ pressed }) => [
                   s.chip,
+                  { minHeight: 44 },
                   {
                     backgroundColor: on ? colors.primary + "1A" : colors.background,
                     borderColor: on ? colors.primary + "66" : colors.border,
@@ -102,6 +112,32 @@ export function TodayHabitsStrip() {
           })}
         </ScrollView>
       )}
+      <Modal visible={webPicker != null} transparent animationType="fade" onRequestClose={() => setWebPicker(null)}>
+        <View style={[s.backdrop, { backgroundColor: colors.background + "CC" }]}>
+          <View testID="today-habit-mood-sheet" style={[s.sheet, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text accessibilityRole="header" style={[s.sheetTitle, { color: colors.foreground }]}>{webPicker?.name}</Text>
+            <Text style={[s.muted, { color: colors.mutedForeground, marginBottom: 8 }]}>How did it go?</Text>
+            {MOODS.map((m) => (
+              <Pressable
+                key={m.value}
+                testID={`today-mood-${m.value}`}
+                accessibilityRole="button"
+                onPress={() => {
+                  const target = webPicker;
+                  setWebPicker(null);
+                  if (target) setHabitMood(target.id, m.value, target.checked);
+                }}
+                style={s.sheetBtn}
+              >
+                <Text style={[s.name, { color: colors.foreground }]}>{m.label}</Text>
+              </Pressable>
+            ))}
+            <Pressable accessibilityRole="button" onPress={() => setWebPicker(null)} style={s.sheetBtn}>
+              <Text style={[s.name, { color: colors.mutedForeground }]}>Cancel</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -119,5 +155,9 @@ const s = StyleSheet.create({
   streak: { flexDirection: "row", alignItems: "center", gap: 2 },
   streakText: { fontFamily: fonts.subSemibold, fontSize: 11 },
   errRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  backdrop: { flex: 1, justifyContent: "center", padding: 24 },
+  sheet: { borderWidth: 1, borderRadius: 18, padding: 20 },
+  sheetTitle: { fontFamily: fonts.serif, fontSize: 20, marginBottom: 4 },
+  sheetBtn: { minHeight: 44, justifyContent: "center", paddingHorizontal: 4 },
   muted: { fontFamily: fonts.body, fontSize: 13 },
 });

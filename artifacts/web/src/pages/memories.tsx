@@ -193,16 +193,18 @@ function AlbumCard({
             <Heart className="w-3 h-3" /> In Memory
           </div>
         )}
-        <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+        <div className="absolute top-2 right-2 flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
           <button
             onClick={onEdit}
-            className="w-7 h-7 rounded-full bg-background/80 backdrop-blur-sm flex items-center justify-center text-muted-foreground hover:text-primary"
+            aria-label="Edit album"
+            className="min-w-11 min-h-11 rounded-full bg-background/80 backdrop-blur-sm flex items-center justify-center text-muted-foreground hover:text-primary"
           >
             <Pencil className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={onDelete}
-            className="w-7 h-7 rounded-full bg-background/80 backdrop-blur-sm flex items-center justify-center text-muted-foreground hover:text-destructive"
+            aria-label="Delete album"
+            className="min-w-11 min-h-11 rounded-full bg-background/80 backdrop-blur-sm flex items-center justify-center text-muted-foreground hover:text-destructive"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
@@ -328,7 +330,7 @@ function AlbumView({ collection, onBack }: { collection: MemoryCollection; onBac
     <div className="p-6 md:p-12 max-w-6xl mx-auto w-full space-y-8 animate-in fade-in duration-500">
       {/* Header */}
       <div className="flex items-center gap-4">
-        <button onClick={onBack} className="text-muted-foreground hover:text-foreground transition-colors p-1">
+        <button onClick={onBack} aria-label="Back to albums" data-testid="button-back-albums" className="min-w-11 min-h-11 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors p-1">
           <ChevronLeft className="w-6 h-6" />
         </button>
         <div className="flex-1 min-w-0">
@@ -417,16 +419,18 @@ function AlbumView({ collection, onBack }: { collection: MemoryCollection; onBac
                   <p className="text-white text-xs font-subheading line-clamp-2">{item.caption}</p>
                 </div>
               )}
-              <div className="absolute top-1 right-1 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+              <div className="absolute top-1 right-1 flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                 <button
                   onClick={e => { e.stopPropagation(); setEditCaption({ id: item.id, value: item.caption ?? "" }); }}
-                  className="w-6 h-6 rounded-full bg-background/80 backdrop-blur-sm flex items-center justify-center text-muted-foreground hover:text-primary"
+                  aria-label="Edit caption"
+                  className="min-w-11 min-h-11 rounded-full bg-background/80 backdrop-blur-sm flex items-center justify-center text-muted-foreground hover:text-primary"
                 >
                   <Pencil className="w-3 h-3" />
                 </button>
                 <button
                   onClick={e => { e.stopPropagation(); handleDeleteItem(item.id); }}
-                  className="w-6 h-6 rounded-full bg-background/80 backdrop-blur-sm flex items-center justify-center text-muted-foreground hover:text-destructive"
+                  aria-label="Delete item"
+                  className="min-w-11 min-h-11 rounded-full bg-background/80 backdrop-blur-sm flex items-center justify-center text-muted-foreground hover:text-destructive"
                 >
                   <Trash2 className="w-3 h-3" />
                 </button>
@@ -480,7 +484,8 @@ function AlbumView({ collection, onBack }: { collection: MemoryCollection; onBac
           </button>
           {lightboxIndex > 0 && (
             <button
-              className="absolute left-4 top-1/2 -translate-y-1/2 text-white/60 hover:text-white p-2"
+              aria-label="Previous item"
+              className="absolute left-4 top-1/2 -translate-y-1/2 text-white/60 hover:text-white p-2 min-w-11 min-h-11"
               onClick={e => { e.stopPropagation(); setLightboxIndex(lightboxIndex - 1); }}
             >
               <ChevronLeft className="w-8 h-8" />
@@ -488,7 +493,8 @@ function AlbumView({ collection, onBack }: { collection: MemoryCollection; onBac
           )}
           {lightboxIndex < sorted.length - 1 && (
             <button
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-white/60 hover:text-white p-2"
+              aria-label="Next item"
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-white/60 hover:text-white p-2 min-w-11 min-h-11"
               onClick={e => { e.stopPropagation(); setLightboxIndex(lightboxIndex + 1); }}
             >
               <ChevronRight className="w-8 h-8" />

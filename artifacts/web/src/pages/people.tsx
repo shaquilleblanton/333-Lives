@@ -12,6 +12,7 @@ import {
   useGetPeopleReminders,
   getGetPeopleQueryKey,
   getGetRelationshipMomentsQueryKey,
+  localDay,
 } from "@workspace/api-client-react";
 import type { Person, RelationshipMoment } from "@workspace/api-client-react";
 import {
@@ -113,6 +114,13 @@ function parseBirthday(b?: string | null): { mmdd: string; year: string } {
   if (!b) return { mmdd: "", year: "" };
   const p = b.split("T")[0].split("-");
   return { mmdd: `${p[1]}-${p[2]}`, year: p[0] === "1900" ? "" : p[0] };
+}
+
+/** Native date input value for a stored month-day + optional year. Year-less
+ *  birthdays use leap year 2000 so Feb 29 stays valid in the picker. */
+export function birthdayInputValue(mmdd: string, year: string): string {
+  if (!/^\d{2}-\d{2}$/.test(mmdd)) return "";
+  return `${/^\d{4}$/.test(year) && year !== "1900" ? year : "2000"}-${mmdd}`;
 }
 
 export default function People() {
@@ -302,7 +310,7 @@ function PersonDetail({ person, onEdit, onMessage, onClose }: {
   const [showAddMoment, setShowAddMoment] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [momentForm, setMomentForm] = useState({
-    date: new Date().toISOString().split("T")[0],
+    date: localDay(),
     type: "memory" as string,
     title: "",
     description: "",
@@ -320,7 +328,7 @@ function PersonDetail({ person, onEdit, onMessage, onClose }: {
     });
     invalidateMoments();
     setShowAddMoment(false);
-    setMomentForm({ date: new Date().toISOString().split("T")[0], type: "memory", title: "", description: "" });
+    setMomentForm({ date: localDay(), type: "memory", title: "", description: "" });
   }
 
   async function handleDeleteMoment(momentId: number) {
@@ -553,7 +561,8 @@ function PersonDetail({ person, onEdit, onMessage, onClose }: {
                                 </div>
                                 <button
                                   onClick={(e) => { e.stopPropagation(); setConfirmDeleteId(moment.id); }}
-                                  className="opacity-0 group-hover:opacity-100 transition-opacity p-1 text-muted-foreground hover:text-destructive rounded"
+                                  aria-label={`Delete moment ${moment.title}`}
+                                  className="min-w-11 min-h-11 flex items-center justify-center sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity p-1 text-muted-foreground hover:text-destructive rounded"
                                 >
                                   <Trash2 className="w-3 h-3" />
                                 </button>
@@ -624,6 +633,7 @@ function PersonFormDialog({ open, onOpenChange, person }: { open: boolean; onOpe
     bio: person?.bio || "",
     birthdayMMDD: bd.mmdd,
     birthdayYear: bd.year,
+    birthdayYearUnknown: !!bd.mmdd && !bd.year,
     lostDate: person?.lostDate ? person.lostDate.split("T")[0] : "",
     note: person?.note || "",
     anniversary: person?.anniversary ? person.anniversary.split("T")[0] : "",
@@ -654,7 +664,7 @@ function PersonFormDialog({ open, onOpenChange, person }: { open: boolean; onOpe
     if (!formData.name) return;
 
     const birthday = formData.birthdayMMDD
-      ? `${formData.birthdayYear || "1900"}-${formData.birthdayMMDD}`
+      ? `${formData.birthdayYearUnknown ? "1900" : (formData.birthdayYear || "1900")}-${formData.birthdayMMDD}`
       : undefined;
 
     const payload = {
@@ -752,30 +762,24 @@ function PersonFormDialog({ open, onOpenChange, person }: { open: boolean; onOpe
             <label className="text-sm font-subheading text-muted-foreground flex items-center gap-1.5">
               <Cake className="w-3.5 h-3.5" /> Birthday
             </label>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <Input
-                  placeholder="MM-DD"
-                  value={formData.birthdayMMDD}
-                  onChange={e => set({ birthdayMMDD: e.target.value })}
-                  className="bg-card border-border"
-                  maxLength={5}
-                />
-                <span className="text-xs text-muted-foreground/60 mt-0.5 block font-subheading">Month-Day</span>
-              </div>
-              <div>
-                <Input
-                  type="number"
-                  min="1900"
-                  max="2099"
-                  placeholder="e.g. 1985"
-                  value={formData.birthdayYear}
-                  onChange={e => set({ birthdayYear: e.target.value })}
-                  className="bg-card border-border"
-                />
-                <span className="text-xs text-muted-foreground/60 mt-0.5 block font-subheading">Year (optional)</span>
-              </div>
-            </div>
+            <Input
+              type="date"
+              aria-label="Birthday"
+              data-testid="input-birthday"
+              value={birthdayInputValue(formData.birthdayMMDD, formData.birthdayYear)}
+              onChange={e => {
+                const v = e.target.value;
+                if (!v) { set({ birthdayMMDD: "", birthdayYear: "" }); return; }
+                const [y, m, d] = v.split("-");
+                set({ birthdayMMDD: `${m}-${d}`, birthdayYear: y ?? "" });
+              }}
+              className="bg-card border-border block"
+            />
+            <label className="flex items-center gap-2 min-h-11 text-sm font-subheading text-muted-foreground cursor-pointer">
+              <input type="checkbox" checked={formData.birthdayYearUnknown}
+                onChange={e => set({ birthdayYearUnknown: e.target.checked })} className="rounded border-border" />
+              I don't know the year
+            </label>
           </div>
 
           {/* Date of Passing */}

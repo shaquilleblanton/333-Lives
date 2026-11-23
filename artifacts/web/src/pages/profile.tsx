@@ -14,6 +14,8 @@ import { useToast } from "@/hooks/use-toast";
 import { useLocation } from "wouter";
 import { SignedImg } from "@/components/signed-media";
 import { AiSettingsCard } from "@/components/ai-consent";
+import { BlockedPeopleCard } from "@/components/moderation";
+import { APP_VERSION } from "@/app-version";
 
 
 export default function Profile() {
@@ -231,6 +233,8 @@ export default function Profile() {
               </div>
             </div>
           </button>
+          <BlockedPeopleCard />
+          <p className="text-xs text-muted-foreground font-subheading text-center" data-testid="text-app-version">333 Lives web · version {APP_VERSION}</p>
         </div>
       </div>
     </div>

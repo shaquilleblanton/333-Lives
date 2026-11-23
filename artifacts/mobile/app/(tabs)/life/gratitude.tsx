@@ -6,9 +6,11 @@ import {
   useUpdateGratitudeEntry,
   getGetGratitudeEntriesQueryKey,
   getGetTodayGratitudeEntryQueryKey,
+  localDay,
+  shiftLocalDay,
+  parseLocalDay,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { router } from "expo-router";
 import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -27,6 +29,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ErrorRetryView } from "@/components/ErrorRetryView";
 import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
+import { ScreenBackButton } from "@/components/ScreenBackButton";
 
 const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
 const WEB_BOTTOM_INSET = Platform.OS === "web" ? 100 : 0;
@@ -63,7 +66,7 @@ export default function GratitudeScreen() {
     }
     setSaving(true);
     try {
-      const date = new Date().toISOString().split("T")[0];
+      const date = localDay();
       const payload = { item1: item1.trim(), item2: item2.trim(), item3: item3.trim(), reflection: reflection.trim() || undefined, date };
       if (todayEntry) {
         await updateEntry.mutateAsync({ id: todayEntry.id, data: payload as any });
@@ -79,21 +82,21 @@ export default function GratitudeScreen() {
     }
   }
 
-  const sortedEntries = [...(entries ?? [])].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  const sortedEntries = [...(entries ?? [])].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
 
   const streak = useMemo(() => {
     const all = entries ?? [];
     if (all.length === 0) return 0;
-    const today = new Date().toISOString().split("T")[0];
-    const yesterday = new Date(Date.now() - 86400000).toISOString().split("T")[0];
+    const today = localDay();
+    const yesterday = shiftLocalDay(today, -1);
     const dateSet = new Set(all.map(e => e.date));
     const startDate = dateSet.has(today) ? today : dateSet.has(yesterday) ? yesterday : null;
     if (!startDate) return 0;
     let current = 0;
-    let d = new Date(startDate + "T12:00:00");
-    while (dateSet.has(d.toISOString().split("T")[0])) {
+    let d = startDate;
+    while (dateSet.has(d)) {
       current++;
-      d = new Date(d.getTime() - 86400000);
+      d = shiftLocalDay(d, -1);
     }
     return current;
   }, [entries]);
@@ -124,9 +127,7 @@ export default function GratitudeScreen() {
       >
         {/* Header */}
         <View style={styles.pageHeader}>
-          <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={8}>
-            <Feather name="arrow-left" size={22} color={colors.foreground} />
-          </Pressable>
+          <ScreenBackButton />
           <View style={{ flex: 1 }}>
             <Text style={[styles.pageTitle, { color: colors.foreground }]}>Gratitude</Text>
             <Text style={[styles.pageSub, { color: colors.mutedForeground }]}>Count your blessings, daily.</Text>
@@ -147,7 +148,7 @@ export default function GratitudeScreen() {
               <Feather name="heart" size={18} color={colors.primary} />
             </View>
             <Text style={[styles.cardTitle, { color: colors.foreground }]}>
-              {hasToday ? "Today's Gratitude ✓" : "Today's Gratitude"}
+              {hasToday ? "Today's Gratitude · saved" : "Today's Gratitude"}
             </Text>
           </View>
 
@@ -230,7 +231,7 @@ export default function GratitudeScreen() {
               {sortedEntries.map(entry => (
                 <View key={entry.id} style={[styles.pastCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
                   <Text style={[styles.pastDate, { color: colors.mutedForeground }]}>
-                    {new Date(entry.date + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}
+                    {(parseLocalDay(entry.date.slice(0, 10)) ?? new Date()).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}
                   </Text>
                   {[entry.item1, entry.item2, entry.item3].filter(Boolean).map((item, i) => (
                     <Text key={i} style={[styles.pastItem, { color: colors.foreground }]}>· {item}</Text>

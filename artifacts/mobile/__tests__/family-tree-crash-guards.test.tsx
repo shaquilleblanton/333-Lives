@@ -252,11 +252,16 @@ describe("FamilyTree: deleteFamilyMemberMoment onError guard", () => {
     await waitFor(() => getByText("Birthday party"));
 
     // Press the trash button on the moment (accessibilityLabel added in task #83).
-    fireEvent.press(getByLabelText("Delete moment"));
+    fireEvent.press(getByLabelText(/Delete moment/));
 
-    // The onError handler must call Alert.alert("Error", ...) — not crash.
+    // Phase3B: deletion asks for confirmation first.
+    const confirm = alertSpy.mock.calls.find((c: any[]) => c[0] === "Delete this moment?");
+    expect(confirm).toBeTruthy();
+    confirm[2].find((b: any) => b.style === "destructive").onPress();
+
+    // The onError handler must show a friendly alert — not crash.
     await waitFor(() =>
-      expect(alertSpy).toHaveBeenCalledWith("Error", expect.any(String))
+      expect(alertSpy).toHaveBeenCalledWith("Couldn't delete moment", expect.any(String))
     );
   });
 });

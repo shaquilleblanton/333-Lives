@@ -24,6 +24,7 @@ import {
   StopCircle, Zap,
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
+import { ReportBlockActions } from "@/components/moderation";
 
 const REACTIONS = [
   { type: "fire",     emoji: "🔥", label: "Fire",     icon: Flame },
@@ -336,8 +337,11 @@ function PostCard({
                 {expiry}
               </span>
             )}
+            {!post.isOwn && (
+              <ReportBlockActions postId={post.id} userId={post.userId} authorName={post.authorName} />
+            )}
             {post.isOwn && (
-              <button onClick={onDelete} aria-label="Delete post" className="text-muted-foreground hover:text-destructive p-1.5 rounded-lg hover:bg-muted/50 transition-colors">
+              <button onClick={onDelete} aria-label="Delete post" className="min-w-11 min-h-11 flex items-center justify-center text-muted-foreground hover:text-destructive p-1.5 rounded-lg hover:bg-muted/50 transition-colors">
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
             )}
