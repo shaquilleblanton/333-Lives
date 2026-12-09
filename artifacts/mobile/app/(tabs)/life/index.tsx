@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts } from "@/constants/fonts";
 import { categoryColors, priorityColors, statusColors } from "@/constants/colors";
 import { useColors } from "@/hooks/useColors";
+import { isRouteEnabled } from "@/constants/features";
 
 const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
 const WEB_BOTTOM_INSET = Platform.OS === "web" ? 100 : 0;
@@ -18,7 +19,7 @@ type FeatureItem = {
   accent: "primary" | "secondary" | "accent" | "rose" | "sky" | "emerald" | "violet" | "amber";
 };
 
-const FEATURES: FeatureItem[] = [
+const ALL_FEATURES: FeatureItem[] = [
   { key: "tasks",      label: "Tasks",           sub: "What needs doing",         icon: "check-square", route: "life/tasks",          accent: "primary" },
   { key: "gratitude",  label: "Gratitude",        sub: "Count your blessings",     icon: "heart",        route: "life/gratitude",       accent: "rose" },
   { key: "people",     label: "My Circle",        sub: "People who shaped you",    icon: "users",        route: "life/people",          accent: "secondary" },
@@ -36,6 +37,8 @@ const FEATURES: FeatureItem[] = [
   { key: "timeline",  label: "Life Timeline",   sub: "Your defining moments",    icon: "clock",        route: "life/timeline",        accent: "sky" },
   { key: "workouts",  label: "Workouts",        sub: "Train with intention",      icon: "activity",     route: "life/workouts",        accent: "rose" },
 ];
+
+const FEATURES = ALL_FEATURES.filter((f) => isRouteEnabled(f.route));
 
 const ACCENT_MAP = {
   primary:   (c: ReturnType<typeof useColors>) => c.primary,

@@ -26,6 +26,7 @@ jest.mock("@react-native-async-storage/async-storage", () =>
 );
 
 jest.mock("@clerk/expo", () => ({
+  useUser: () => ({ user: null }),
   useClerk: () => ({ signOut: jest.fn() }),
 }));
 

@@ -9,6 +9,7 @@ const mockRouterPush = jest.fn();
 const mockSignInContext: any = {};
 
 jest.mock("@clerk/expo", () => ({
+  useUser: () => ({ user: null }),
   useSignIn: () => mockSignInContext,
   useSSO: () => ({ startSSOFlow: mockStartSSOFlow }),
 }));

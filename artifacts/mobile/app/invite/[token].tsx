@@ -2,19 +2,20 @@ import { useAuth } from "@clerk/expo";
 import { Feather } from "@expo/vector-icons";
 import { getGetCirclesQueryKey, useAcceptCircleInvite } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { router, useLocalSearchParams } from "expo-router";
+import { Redirect, router, useLocalSearchParams } from "expo-router";
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { fonts } from "@/constants/fonts";
+import { isEnabled } from "@/constants/features";
 import { useColors } from "@/hooks/useColors";
 import { aiErrorStatus } from "@/utils/aiErrors";
 import { clearPendingInvite, inviteErrorMessage, isTerminalInviteError, parseInviteInput, savePendingInvite } from "@/utils/inviteToken";
 
 const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
 
-export default function InviteScreen() {
+export function InviteScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
@@ -121,3 +122,9 @@ const s = StyleSheet.create({
   input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontFamily: fonts.body, fontSize: 15 },
   err: { fontFamily: fonts.body, fontSize: 13 },
 });
+
+/** Circle invites are switched off for v1 (constants/features.ts); old links land on Today. */
+export default function InviteRoute() {
+  if (!isEnabled("circles")) return <Redirect href={"/(tabs)" as never} />;
+  return <InviteScreen />;
+}

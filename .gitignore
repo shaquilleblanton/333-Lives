@@ -67,3 +67,4 @@ Thumbs.db
 
 # Generated screenshot exports and downloads
 /generated-artifacts/
+*csr*.zip

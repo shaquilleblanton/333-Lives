@@ -5,7 +5,7 @@
     "owner": "snipersb",
     "version": "1.0.0",
     "orientation": "portrait",
-    "description": "Three intentions, every day. Build habits, practice gratitude, keep voice memos and memories, and write in Tell Your Story. Connect by shared links in Circles, What's Good and shared events. Vault sharing is a separate opt-in per person. Letters and future messages open for you on a chosen date, without automatic recipient delivery. Look back with Year in Review. Optional AI coaching requires consent.",
+    "description": "Three intentions, every day. Build habits with streaks, write future messages and legacy letters that open on a date you choose, keep important documents in a Face ID–protected vault, and plan your days with a calendar and medication reminders.",
     "icon": "./assets/images/icon.png",
     "scheme": "lives333",
     "userInterfaceStyle": "dark",

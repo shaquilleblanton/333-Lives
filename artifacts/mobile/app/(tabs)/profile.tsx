@@ -37,6 +37,8 @@ import { THEMES, useTheme } from "@/contexts/ThemeContext";
 import { appVersionLabel } from "@/utils/appVersion";
 import { ReminderSettings } from "@/components/ReminderSettings";
 import { useColors } from "@/hooks/useColors";
+import { ScreenBackButton } from "@/components/ScreenBackButton";
+import { isEnabled } from "@/constants/features";
 import { AI_CONSENT_COPY } from "@/components/AiConsentCard";
 import { clearAllLocalAppData } from "@/utils/accountCleanup";
 import { SignedImage } from "@/components/SignedImage";
@@ -384,6 +386,8 @@ export default function ProfileScreen() {
       contentContainerStyle={{ paddingTop: topPad, paddingBottom: botPad, paddingHorizontal: 20 }}
       showsVerticalScrollIndicator={false}
     >
+      <ScreenBackButton testID="profile-back" />
+
       {/* Avatar + name */}
       <View style={styles.avatarSection}>
         {isLoading ? (
@@ -422,6 +426,7 @@ export default function ProfileScreen() {
         />
       </Section>
 
+      {isEnabled("circles") ? (
       <Section title="PEOPLE">
         <MenuItem
           icon="link"
@@ -432,6 +437,9 @@ export default function ProfileScreen() {
         />
       </Section>
 
+      ) : null}
+
+      {isEnabled("aiCoach") ? (
       <Section title="COACH">
         <View style={[styles.aiRow, { borderColor: colors.border }]}>
           <View style={{ flex: 1 }}>
@@ -449,6 +457,7 @@ export default function ProfileScreen() {
           />
         </View>
       </Section>
+      ) : null}
 
       <Section title="ACCOUNT">
         <MenuItem
@@ -480,8 +489,10 @@ export default function ProfileScreen() {
           onPress={() => setThemeOpen(true)} />
         <MenuItem icon="play-circle" label="View App Tour" sub="Replay the intro walkthrough"
           onPress={handleViewAppTour} />
-        <MenuItem icon="shield" label="Blocked People" sub="Manage who you've blocked in What's Good"
-          testID="menu-blocked-people" onPress={() => router.push("/(tabs)/blocked-people" as any)} />
+        {isEnabled("pulse") ? (
+          <MenuItem icon="shield" label="Blocked People" sub="Manage who you've blocked in What's Good"
+            testID="menu-blocked-people" onPress={() => router.push("/(tabs)/blocked-people" as any)} />
+        ) : null}
         <MenuItem icon="info" label="Version" rightLabel={appVersionLabel() ?? "Unavailable"} testID="menu-version" />
       </Section>
 

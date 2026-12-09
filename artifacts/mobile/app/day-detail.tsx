@@ -23,6 +23,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
+import { isEnabled } from "@/constants/features";
 
 const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
 const WEB_BOTTOM_INSET = Platform.OS === "web" ? 100 : 0;
@@ -201,6 +202,8 @@ export default function DayDetailScreen() {
               </View>
             )}
 
+            {isEnabled("gratitude") ? (
+              <>
             {/* ── Gratitude ── */}
             <SectionLabel icon="heart" label="Gratitude" colors={colors} />
             {gratitudeItems.length === 0 ? (
@@ -240,6 +243,11 @@ export default function DayDetailScreen() {
               </View>
             )}
 
+              </>
+            ) : null}
+
+            {isEnabled("aiCoach") ? (
+              <>
             {/* ── Affirmation ── */}
             <SectionLabel icon="sun" label="Affirmation" colors={colors} />
             {!affirmation ? (
@@ -260,6 +268,8 @@ export default function DayDetailScreen() {
                 </Text>
               </View>
             )}
+              </>
+            ) : null}
           </>
         )}
       </ScrollView>

@@ -10,6 +10,7 @@ let mockPathname = "/invite/synthetic-test-token";
 const mockRedirect = jest.fn();
 jest.mock("@workspace/api-client-react", () => ({ setBaseUrl: jest.fn(), setAuthTokenGetter: (...args: unknown[]) => mockSetter(...args) }));
 jest.mock("@clerk/expo", () => ({
+  useUser: () => ({ user: null }),
   useAuth: () => ({ isLoaded: true, isSignedIn: mockSignedIn, userId: mockSignedIn ? "synthetic-unit-user" : null, getToken: mockToken }),
   ClerkProvider: ({ children }: any) => children, ClerkLoaded: ({ children }: any) => children, ClerkLoading: () => null,
 }));

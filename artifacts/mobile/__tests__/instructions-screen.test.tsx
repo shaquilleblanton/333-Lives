@@ -37,32 +37,22 @@ describe("Instructions screen", () => {
     await cleanup();
   });
 
-  it("covers the daily practice, story, life hub, sharing, legacy, and privacy features", async () => {
-    const { getByText, getByTestId } = await render(<InstructionsScreen />);
+  it("covers the v1 features and leaves out switched-off ones", async () => {
+    const { getByText, queryByText, getByTestId } = await render(<InstructionsScreen />);
 
-    expect(getByText("Today · The 333 Method")).toBeTruthy();
-    expect(getByText("Gratitude")).toBeTruthy();
-    expect(getByText("Streak")).toBeTruthy();
-    expect(getByText("Habits")).toBeTruthy();
-    expect(getByText("Goals")).toBeTruthy();
-    expect(getByText("Journal")).toBeTruthy();
-    expect(getByText("Life Coach, Affirmations & AI Chat")).toBeTruthy();
-    expect(getByText("Memos")).toBeTruthy();
-    expect(getByText("Memories")).toBeTruthy();
-    expect(getByText("Life Timeline")).toBeTruthy();
-    expect(getByText("Tell Your Story")).toBeTruthy();
-    expect(getByText("Tasks")).toBeTruthy();
-    expect(getByText("My Circle")).toBeTruthy();
-    expect(getByText("Schedule")).toBeTruthy();
-    expect(getByText("Workouts")).toBeTruthy();
-    expect(getByText("What's Good")).toBeTruthy();
-    expect(getByText("Community")).toBeTruthy();
-    expect(getByText("Family Tree")).toBeTruthy();
-    expect(getByText("Legacy Letters")).toBeTruthy();
-    expect(getByText("Future Messages")).toBeTruthy();
-    expect(getByText("Secure Vault")).toBeTruthy();
-    expect(getByText("Review")).toBeTruthy();
-    expect(getByText("Profile, Help & Privacy")).toBeTruthy();
+    for (const shown of [
+      "Today · The 333 Method", "Streak", "Habits", "Schedule", "Legacy Letters",
+      "Future Messages", "Secure Vault", "Review", "Profile, Help & Privacy",
+    ]) {
+      expect(getByText(shown)).toBeTruthy();
+    }
+    for (const hidden of [
+      "Gratitude", "Goals", "Journal", "Life Coach, Affirmations & AI Chat", "Memos", "Memories",
+      "Life Timeline", "Tell Your Story", "Tasks", "My Circle", "Workouts", "What's Good",
+      "Community", "Family Tree",
+    ]) {
+      expect(queryByText(hidden)).toBeNull();
+    }
 
     fireEvent.press(getByTestId("instructions-back"));
     expect(mockRouter.back).toHaveBeenCalled();

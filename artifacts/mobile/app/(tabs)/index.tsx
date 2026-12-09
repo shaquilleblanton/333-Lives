@@ -44,6 +44,8 @@ import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
 import { router } from "expo-router";
 import { TodayAffirmation } from "@/components/TodayAffirmation";
+import { HeaderProfileButton } from "@/components/HeaderProfileButton";
+import { isEnabled } from "@/constants/features";
 import { TodayHabitsStrip } from "@/components/TodayHabitsStrip";
 import { useLocalNow } from "@/hooks/useLocalNow";
 import { useAuth } from "@clerk/expo";
@@ -351,6 +353,7 @@ export default function TodayScreen() {
           </Text>
         </View>
       )}
+      <HeaderProfileButton />
     </View>
     <FeedbackNudgeBanner />
     </>
@@ -571,7 +574,7 @@ export default function TodayScreen() {
           </Pressable>
         </View>
         <TodayHabitsStrip />
-        <TodayAffirmation />
+        {isEnabled("aiCoach") ? <TodayAffirmation /> : null}
       </KeyboardAwareScrollViewCompat>
     );
   }
@@ -759,7 +762,7 @@ export default function TodayScreen() {
         )}
       </View>
       <TodayHabitsStrip />
-      <TodayAffirmation />
+      {isEnabled("aiCoach") ? <TodayAffirmation /> : null}
     </ScrollView>
   );
 }

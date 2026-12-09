@@ -10,6 +10,7 @@ const mockDeleteFile = jest.fn(async (..._args: any[]) => {});
 let mockVaultItems: any[] = [];
 
 jest.mock("@clerk/expo", () => ({
+  useUser: () => ({ user: null }),
   useAuth: () => ({ getToken: jest.fn(async () => "test-token") }),
 }));
 jest.mock("expo-router", () => ({ router: { back: jest.fn() } }));

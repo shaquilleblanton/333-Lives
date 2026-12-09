@@ -33,6 +33,8 @@ import { ErrorRetryView } from "@/components/ErrorRetryView";
 import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
 import { ScreenBackButton } from "@/components/ScreenBackButton";
+import { HeaderProfileButton } from "@/components/HeaderProfileButton";
+import { useIsTabRoot } from "@/contexts/TabRootContext";
 import { DateTimeField } from "@/components/DateTimeField";
 import { SignedAudioButton } from "@/components/SignedAudioButton";
 import { signedMedia } from "@/utils/signedMedia";
@@ -247,6 +249,7 @@ function ComposeModal({ visible, onClose, onSave, isSaving }: {
 }
 
 export default function FutureScreen() {
+  const isTabRoot = useIsTabRoot();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
@@ -306,6 +309,7 @@ export default function FutureScreen() {
             <Pressable onPress={() => setComposeOpen(true)} accessibilityRole="button" accessibilityLabel="Add future message" style={[styles.addBtn, { backgroundColor: colors.primary }]}>
               <Feather name="plus" size={20} color={colors.primaryForeground} />
             </Pressable>
+            {isTabRoot ? <HeaderProfileButton /> : null}
           </View>
         }
         ListEmptyComponent={

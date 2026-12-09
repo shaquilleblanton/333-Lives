@@ -26,6 +26,7 @@ import { render, waitFor, cleanup } from "@testing-library/react-native";
 // AuthTokenBridge's module-level dependencies are resolved.
 
 jest.mock("@clerk/expo", () => ({
+  useUser: () => ({ user: null }),
   // useAuth is a jest.fn() so tests can call .mockReturnValue() per scenario.
   useAuth: jest.fn(() => ({ isSignedIn: false, getToken: jest.fn() })),
 }));

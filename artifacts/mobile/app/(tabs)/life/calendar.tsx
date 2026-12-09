@@ -34,6 +34,8 @@ import { fonts } from "@/constants/fonts";
 import { eventTypeColors, windowTypeColors } from "@/constants/colors";
 import { useColors } from "@/hooks/useColors";
 import { ScreenBackButton } from "@/components/ScreenBackButton";
+import { HeaderProfileButton } from "@/components/HeaderProfileButton";
+import { useIsTabRoot } from "@/contexts/TabRootContext";
 import { DateTimeField } from "@/components/DateTimeField";
 
 const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
@@ -264,6 +266,7 @@ export function EventModal({ visible, event, initialDay, onClose, onSave, isSavi
 }
 
 export default function CalendarScreen() {
+  const isTabRoot = useIsTabRoot();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
@@ -352,6 +355,7 @@ export default function CalendarScreen() {
           <Pressable onPress={openCreate} accessibilityLabel="Add event" style={[styles.addBtn, { backgroundColor: colors.primary }]}>
             <Feather name="plus" size={20} color={colors.primaryForeground} />
           </Pressable>
+            {isTabRoot ? <HeaderProfileButton /> : null}
         </View>
 
         <View style={[styles.calCard, { backgroundColor: colors.card, borderColor: colors.border }]}>

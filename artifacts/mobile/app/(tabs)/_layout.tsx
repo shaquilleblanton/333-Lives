@@ -9,6 +9,12 @@ import { Platform, StyleSheet, View, useColorScheme } from "react-native";
 
 import { useColors } from "@/hooks/useColors";
 import { ReminderLifecycle } from "@/components/ReminderLifecycle";
+import { FeatureRouteGuard } from "@/components/FeatureRouteGuard";
+
+function AuthLoading() {
+  const colors = useColors();
+  return <View style={{ flex: 1, backgroundColor: colors.background }} />;
+}
 
 function ClassicTabLayout() {
   const colors = useColors();
@@ -74,42 +80,45 @@ function ClassicTabLayout() {
         }}
       />
       <Tabs.Screen
-        name="life"
+        name="messages"
         options={{
-          title: "Life",
+          title: "Messages",
           tabBarIcon: ({ color }) =>
             isIOS ? (
-              <SymbolView name="sparkles" tintColor={color} size={24} />
+              <SymbolView name="envelope" tintColor={color} size={24} />
             ) : (
-              <Feather name="grid" size={22} color={color} />
+              <Feather name="mail" size={22} color={color} />
             ),
         }}
       />
       <Tabs.Screen
-        name="memos"
+        name="vault"
         options={{
-          title: "Memos",
+          title: "Vault",
           tabBarIcon: ({ color }) =>
             isIOS ? (
-              <SymbolView name="mic" tintColor={color} size={24} />
+              <SymbolView name="lock.shield" tintColor={color} size={24} />
             ) : (
-              <Feather name="mic" size={22} color={color} />
+              <Feather name="shield" size={22} color={color} />
             ),
         }}
       />
       <Tabs.Screen
-        name="profile"
+        name="calendar"
         options={{
-          title: "Profile",
+          title: "Calendar",
           tabBarIcon: ({ color }) =>
             isIOS ? (
-              <SymbolView name="person.circle" tintColor={color} size={24} />
+              <SymbolView name="calendar" tintColor={color} size={24} />
             ) : (
-              <Feather name="user" size={22} color={color} />
+              <Feather name="calendar" size={22} color={color} />
             ),
         }}
       />
-      {/* Hidden tabs — still accessible via router.push */}
+      {/* Not in the tab bar — reached by push (Profile via the header avatar). */}
+      <Tabs.Screen name="profile"         options={{ href: null }} />
+      <Tabs.Screen name="life"            options={{ href: null }} />
+      <Tabs.Screen name="memos"           options={{ href: null }} />
       <Tabs.Screen name="pulse"           options={{ href: null }} />
       <Tabs.Screen name="growth"          options={{ href: null }} />
       <Tabs.Screen name="memories"        options={{ href: null }} />
@@ -126,8 +135,8 @@ function ClassicTabLayout() {
 export default function TabLayout() {
   const { isLoaded, isSignedIn } = useAuth();
 
-  if (!isLoaded) return null;
+  if (!isLoaded) return <AuthLoading />;
   if (!isSignedIn) return <Redirect href="/(auth)/sign-in" />;
 
-  return <><ReminderLifecycle /><ClassicTabLayout /></>;
+  return <><ReminderLifecycle /><FeatureRouteGuard /><ClassicTabLayout /></>;
 }

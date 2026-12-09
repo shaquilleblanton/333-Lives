@@ -14,6 +14,7 @@ jest.mock("@react-native-async-storage/async-storage", () => ({
 }));
 
 jest.mock("@clerk/expo", () => ({
+  useUser: () => ({ user: null }),
   useClerk: () => ({ signOut: jest.fn() }),
   useAuth: () => ({ userId: "user_a", isLoaded: true, isSignedIn: true }),
 }));
@@ -28,7 +29,7 @@ jest.mock("expo-router", () => {
   const R = require("react");
   const Tabs: any = ({ children }: any) => R.createElement(R.Fragment, null, children);
   Tabs.Screen = (p: any) => { mockScreens.push({ name: p.name, options: p.options }); return null; };
-  return { router: { push: jest.fn(), back: jest.fn() }, Tabs, Redirect: () => null };
+  return { router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() }, Tabs, Redirect: () => null, useSegments: () => ["(tabs)"] };
 });
 jest.mock("expo-blur", () => ({ BlurView: () => null }));
 jest.mock("expo-symbols", () => ({ SymbolView: () => null }));
@@ -85,28 +86,27 @@ const intention = (id: number, order: number, isCompleted: boolean) => ({
 });
 
 describe("Tab layout", () => {
-  it("shows exactly five tabs and hides pulse/growth/memories", async () => {
+  it("shows the five v1 tabs and hides everything else", async () => {
     mockScreens.length = 0;
     const Layout = require("../app/(tabs)/_layout").default;
     await render(<Layout />);
     const visible = mockScreens.filter((s) => s.options?.href !== null).map((s) => s.options.title);
-    expect(visible).toEqual(["Today", "Habits", "Life", "Memos", "Profile"]);
-    for (const n of ["pulse", "growth", "memories"]) {
+    expect(visible).toEqual(["Today", "Habits", "Messages", "Vault", "Calendar"]);
+    for (const n of ["profile", "life", "memos", "pulse", "growth", "memories", "ai-chat", "ai-coach", "ai-affirmations"]) {
       expect(mockScreens.find((s) => s.name === n)?.options.href).toBeNull();
     }
   });
 });
 
 describe("Life hub", () => {
-  it("places What's Good and Memories right after Growth Hub", async () => {
+  it("lists only v1 features while the rest are switched off", async () => {
     const Life = require("../app/(tabs)/life/index").default;
     const { getAllByText } = await render(<Life />);
     const labels = getAllByText(/.+/).map((n: any) => n.props.children).filter((c: any) => typeof c === "string");
-    const i = labels.indexOf("Growth Hub");
-    expect(labels.slice(i + 1, i + 5)).toEqual(expect.arrayContaining(["What's Good", "Memories"]));
-    expect(labels).toContain("Your circle's pulse");
-    expect(labels).toContain("Your life in albums");
-    expect(labels).not.toContain("Pulse");
+    expect(labels).toEqual(expect.arrayContaining(["Legacy Letters", "Future Messages", "Secure Vault", "Schedule"]));
+    for (const hidden of ["What's Good", "Memories", "Community", "Chosen Family", "Family Tree", "Workouts", "Growth Hub"]) {
+      expect(labels).not.toContain(hidden);
+    }
   });
 });
 
@@ -234,14 +234,14 @@ describe("Today", () => {
   it("caches the daily affirmation per user and local day", async () => {
     api.__setIntentions([intention(1, 0, false), intention(2, 1, false), intention(3, 2, false)]);
     const { localDayKey, cacheKey } = require("../utils/dailyAffirmation");
-    const Today = require("../app/(tabs)/index").default;
-    const r1 = await render(wrap(<Today />));
+    const { TodayAffirmation } = require("../components/TodayAffirmation");
+    const r1 = await render(wrap(<TodayAffirmation />));
     await waitFor(() => expect(r1.getByTestId("today-affirmation-text")).toBeTruthy());
     expect(mockStore[cacheKey("user_a", localDayKey())]).toBe("You are steady and you are enough.");
     expect(api.__getAffirmationSpy()).toHaveBeenCalledTimes(1);
     await cleanup();
     api.__setAffirmationResult({ text: "different" });
-    const r2 = await render(wrap(<Today />));
+    const r2 = await render(wrap(<TodayAffirmation />));
     await waitFor(() => expect(r2.getByText("You are steady and you are enough.")).toBeTruthy());
     expect(api.__getAffirmationSpy()).not.toHaveBeenCalled();
   });
@@ -249,9 +249,17 @@ describe("Today", () => {
   it("falls back to a static affirmation when offline", async () => {
     api.__setIntentions([intention(1, 0, false), intention(2, 1, false), intention(3, 2, false)]);
     api.__setAffirmationResult(new Error("offline"));
-    const Today = require("../app/(tabs)/index").default;
-    const { getByTestId } = await render(wrap(<Today />));
+    const { TodayAffirmation } = require("../components/TodayAffirmation");
+    const { getByTestId } = await render(wrap(<TodayAffirmation />));
     await waitFor(() => expect(getByTestId("today-affirmation-fallback")).toBeTruthy());
+  });
+
+  it("hides the AI affirmation card while the AI feature is switched off", async () => {
+    api.__setIntentions([intention(1, 0, false), intention(2, 1, false), intention(3, 2, false)]);
+    const Today = require("../app/(tabs)/index").default;
+    const { queryByTestId } = await render(wrap(<Today />));
+    expect(queryByTestId("today-affirmation-text")).toBeNull();
+    expect(queryByTestId("today-affirmation-fallback")).toBeNull();
   });
 
   it("celebrates only on the transition to all-done, not on initial load", async () => {

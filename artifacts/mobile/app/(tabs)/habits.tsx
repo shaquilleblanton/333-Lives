@@ -28,6 +28,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
+import { HeaderProfileButton } from "@/components/HeaderProfileButton";
 import { ErrorRetryView } from "@/components/ErrorRetryView";
 import { useHabitActions } from "@/hooks/useHabitActions";
 import {
@@ -282,6 +283,7 @@ export default function HabitsScreen() {
               </Text>
             </View>
           )}
+          <HeaderProfileButton />
         </View>
 
         {/* ── Progress bar ── */}

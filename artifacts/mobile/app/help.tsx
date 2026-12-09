@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WEB_URLS } from "@/constants/links";
 import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
+import { isEnabled } from "@/constants/features";
 
 const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
 const WEB_BOTTOM_INSET = Platform.OS === "web" ? 100 : 0;
@@ -96,7 +97,7 @@ export default function HelpScreen() {
           <Text style={[styles.eyebrow, { color: colors.primary }]}>333 LIVES SUPPORT</Text>
           <Text style={[styles.title, { color: colors.foreground }]}>Help Center</Text>
           <Text style={[styles.intro, { color: colors.mutedForeground }]}>
-            Find guidance for your daily practice, your life story, sharing, privacy, and everything in between.
+            Find guidance for your daily practice, your messages, your Vault, privacy, and everything in between.
           </Text>
         </View>
 
@@ -115,7 +116,7 @@ export default function HelpScreen() {
           <View style={styles.orientationCopy}>
             <Text style={[styles.orientationLabel, { color: colors.foreground }]}>How 333 Lives Works</Text>
             <Text style={[styles.orientationDescription, { color: colors.mutedForeground }]}>
-              333 means three intentions, every day. Explore Today, memories, your story, and the people you choose to connect with.
+              333 means three intentions, every day. Explore Today, Habits, Messages, your Vault and Calendar.
             </Text>
           </View>
           <Feather name="chevron-right" size={18} color={colors.primary} />
@@ -125,8 +126,10 @@ export default function HelpScreen() {
         <View style={styles.resources}>
         <View style={{ gap: 10 }}>
           <Text style={{ color: colors.foreground }}>Private by default</Text>
-          <Text style={{ color: colors.mutedForeground }}>Your Vault is encrypted on our servers, not end-to-end. Sharing is opt-in per person; Circle membership alone never grants Vault access. Invites are shared links.</Text>
-          <Text style={{ color: colors.mutedForeground }}>AI is optional and requires consent in Profile. Claude by Anthropic sees your name, streak, habits, goals, and the messages and recent history you submit to AI Chat—never your Vault, letters or recordings.</Text>
+          <Text style={{ color: colors.mutedForeground }}>Your Vault is encrypted on our servers, not end-to-end. Family sharing is off by default and opt-in per person.</Text>
+          {isEnabled("aiCoach") ? (
+            <Text style={{ color: colors.mutedForeground }}>AI is optional and requires consent in Profile. Claude by Anthropic sees your name, streak, habits, goals, and the messages and recent history you submit to AI Chat—never your Vault, letters or recordings.</Text>
+          ) : null}
           <Text style={{ color: colors.mutedForeground }}>Letters and future messages open for you on a chosen date. They are not automatically delivered to recipients.</Text>
           <Text style={{ color: colors.mutedForeground }}>Delete your account in the iOS app: Profile → Delete account, or email support@333lives.app. We do not sell your personal data.</Text>
         </View>

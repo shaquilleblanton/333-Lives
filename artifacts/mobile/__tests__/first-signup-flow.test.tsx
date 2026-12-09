@@ -90,6 +90,7 @@ jest.mock("react-native-safe-area-context", () => ({
 
 // Clerk — not exercised by RootLayoutNav tests; provide a safe stub.
 jest.mock("@clerk/expo", () => ({
+  useUser: () => ({ user: null }),
   ClerkProvider: ({ children }: any) => children,
   ClerkLoaded: ({ children }: any) => children,
   ClerkLoading: () => null,

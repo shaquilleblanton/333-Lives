@@ -35,7 +35,7 @@ const SLIDES: Slide[] = [
     iconColor: "#C9A439",
     title: "Welcome to 333 Lives",
     subtitle:
-      "Your personal companion for living with intention — capturing the story of your life, one day at a time.",
+      "Your personal companion for living with intention — three intentions, every day.",
   },
   {
     id: "habits",
@@ -46,20 +46,20 @@ const SLIDES: Slide[] = [
       "Set your 3 daily intentions, track habit streaks, and reflect on your progress to build a life you're proud of.",
   },
   {
-    id: "memories",
-    icon: "journal-outline",
+    id: "messages",
+    icon: "mail-outline",
     iconColor: "#8FA67A",
-    title: "Capture Your Story",
+    title: "Words for the Future",
     subtitle:
-      "Log life events, milestones, and memories with photos in a personal timeline that's always yours to keep.",
+      "Write future messages and legacy letters that open on the date you choose — for yourself or the people you love.",
   },
   {
-    id: "family",
-    icon: "people-outline",
+    id: "vault",
+    icon: "shield-checkmark-outline",
     iconColor: "#8FA67A",
-    title: "Stay Connected",
+    title: "Your Vault & Your Days",
     subtitle:
-      "Share moments on the family What's Good feed, grow your family tree, and keep the people who matter most close.",
+      "Keep important documents behind Face ID, and plan your days with a calendar and medication reminders.",
   },
 ];
 

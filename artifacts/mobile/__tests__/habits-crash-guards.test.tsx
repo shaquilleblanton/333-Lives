@@ -24,6 +24,7 @@ import { getPast7Days } from "../utils/getPast7Days";
 // ── Mocks ─────────────────────────────────────────────────────────────────
 
 jest.mock("@clerk/expo", () => ({
+  useUser: () => ({ user: null }),
   useClerk: () => ({ signOut: jest.fn() }),
   useAuth: () => ({ userId: "user_test", isLoaded: true, isSignedIn: true }),
 }));

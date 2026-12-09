@@ -3,11 +3,17 @@ import { router } from "expo-router";
 import React from "react";
 import { Pressable, StyleSheet } from "react-native";
 
+import { useIsTabRoot } from "@/contexts/TabRootContext";
 import { useColors } from "@/hooks/useColors";
 
-/** 44pt back control. Goes back when history exists, otherwise lands on the Life hub. */
-export function ScreenBackButton({ fallback = "/(tabs)/life", testID = "button-back" }: { fallback?: string; testID?: string }) {
+/**
+ * 44pt back control. Goes back when history exists, otherwise lands on Today.
+ * Renders nothing when the screen is shown as a top-level tab.
+ */
+export function ScreenBackButton({ fallback = "/(tabs)", testID = "button-back" }: { fallback?: string; testID?: string }) {
   const colors = useColors();
+  const isTabRoot = useIsTabRoot();
+  if (isTabRoot) return null;
   return (
     <Pressable
       testID={testID}

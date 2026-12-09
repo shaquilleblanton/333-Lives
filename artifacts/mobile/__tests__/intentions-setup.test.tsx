@@ -15,6 +15,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 // ── Mocks ─────────────────────────────────────────────────────────────────
 
 jest.mock("@clerk/expo", () => ({
+  useUser: () => ({ user: null }),
   useClerk: () => ({ signOut: jest.fn() }),
   useAuth: () => ({ userId: "user_test", isLoaded: true, isSignedIn: true }),
 }));

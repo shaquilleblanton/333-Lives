@@ -47,7 +47,7 @@ jest.mock("@workspace/api-client-react", () => {
 });
 
 import CirclesScreen from "@/app/(tabs)/life/circles";
-import InviteScreen from "@/app/invite/[token]";
+import { InviteScreen } from "@/app/invite/[token]";
 
 const ana = { userId: 5, name: "Ana", peerCircleId: 77 };
 

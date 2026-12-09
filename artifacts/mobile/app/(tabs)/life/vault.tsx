@@ -40,6 +40,9 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
+import { ScreenBackButton } from "@/components/ScreenBackButton";
+import { HeaderProfileButton } from "@/components/HeaderProfileButton";
+import { useIsTabRoot } from "@/contexts/TabRootContext";
 import { signedMedia } from "@/utils/signedMedia";
 
 type VaultCategory = "document" | "photo" | "journal" | "voice_note" | "important_info"
@@ -396,6 +399,7 @@ export default function VaultScreen() {
   return <VaultLock><VaultContent /></VaultLock>;
 }
 function VaultContent() {
+  const isTabRoot = useIsTabRoot();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
@@ -633,17 +637,17 @@ function VaultContent() {
       >
         {/* Header */}
         <View style={styles.pageHeader}>
-          <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={8}>
-            <Feather name="arrow-left" size={22} color={colors.foreground} />
-          </Pressable>
+          <ScreenBackButton />
           <View style={{ flex: 1 }}>
             <Text style={[styles.pageTitle, { color: colors.foreground }]}>Secure Vault</Text>
             <Text style={[styles.pageSub, { color: colors.mutedForeground }]}>Your private sanctuary.</Text>
           </View>
           <Pressable onPress={() => openCreateItem(activeTab === "estate" ? "final_letter" : "document")}
+            accessibilityRole="button" accessibilityLabel="Add to vault"
             style={[styles.addBtn, { backgroundColor: colors.primary }]}>
             <Feather name="plus" size={20} color={colors.primaryForeground} />
           </Pressable>
+          {isTabRoot ? <HeaderProfileButton /> : null}
         </View>
 
         {/* Tabs */}

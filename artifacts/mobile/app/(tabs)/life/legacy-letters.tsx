@@ -48,6 +48,8 @@ import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
 import { signedMedia } from "@/utils/signedMedia";
 import { ScreenBackButton } from "@/components/ScreenBackButton";
+import { HeaderProfileButton } from "@/components/HeaderProfileButton";
+import { useIsTabRoot } from "@/contexts/TabRootContext";
 import { DateTimeField } from "@/components/DateTimeField";
 
 const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
@@ -792,6 +794,7 @@ function WriteModal({ visible, letter, onClose, onSave, isSaving }: {
 }
 
 export default function LegacyLettersScreen() {
+  const isTabRoot = useIsTabRoot();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
@@ -880,6 +883,7 @@ export default function LegacyLettersScreen() {
             <Pressable accessibilityLabel="Create legacy letter" onPress={() => { setEditingLetter(null); setWriteOpen(true); }} style={[styles.addBtn, { backgroundColor: colors.primary }]}>
               <Feather name="plus" size={20} color={colors.primaryForeground} />
             </Pressable>
+            {isTabRoot ? <HeaderProfileButton /> : null}
           </View>
         }
         ListEmptyComponent={

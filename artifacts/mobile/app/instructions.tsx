@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { fonts } from "@/constants/fonts";
+import { isEnabled, type FeatureKey } from "@/constants/features";
 import { useColors } from "@/hooks/useColors";
 
 const WEB_TOP_INSET = Platform.OS === "web" ? 67 : 0;
@@ -31,7 +32,7 @@ type GuideSection = {
   items: GuideItem[];
 };
 
-const GUIDE_SECTIONS: GuideSection[] = [
+const ALL_GUIDE_SECTIONS: GuideSection[] = [
   {
     title: "Begin here",
     intro: "Onboarding gets you oriented, and authentication keeps your private life records connected to you.",
@@ -63,7 +64,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       {
         icon: "calendar",
         title: "Day detail",
-        description: "Open a day from Today or your history to review that day’s intentions, gratitude, journal, events, and other activity. It exists to help you see the context of one day without searching through every section.",
+        description: "Open a day from Today or your history to review that day’s intentions, habits and events. It exists to help you see the context of one day without searching through every section.",
         accent: "secondary",
       },
       {
@@ -219,7 +220,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       {
         icon: "shield",
         title: "Secure Vault",
-        description: "Vault text and files are encrypted on our servers, not end-to-end. Sharing is off by default: choose Family visibility on an item and explicitly opt in to sharing with each person. Circle membership alone grants no Vault access. On iOS, unlock the Vault with device authentication.",
+        description: "Vault text and files are encrypted on our servers, not end-to-end. Sharing is off by default: choose Family visibility on an item and explicitly opt in to sharing with each person. On iOS, unlock the Vault with device authentication.",
         accent: "primary",
       },
       {
@@ -255,6 +256,40 @@ const GUIDE_SECTIONS: GuideSection[] = [
     ],
   },
 ];
+
+/** Guide items that belong to features switched off in constants/features.ts. */
+const ITEM_FEATURE: Record<string, FeatureKey> = {
+  Gratitude: "gratitude",
+  "Growth Hub": "growthHub",
+  Goals: "growthHub",
+  Journal: "growthHub",
+  "Life Coach, Affirmations & AI Chat": "aiCoach",
+  Memos: "memos",
+  Memories: "memories",
+  "Life Timeline": "timeline",
+  "Tell Your Story": "tellYourStory",
+  Tasks: "tasks",
+  "My Circle": "people",
+  Workouts: "workouts",
+  "What's Good": "pulse",
+  Community: "community",
+  "Family Tree": "familyTree",
+};
+
+/** Intros rewritten so they only mention what v1 shows. */
+const V1_INTROS: Record<string, string> = {
+  "Organize life": "Keep your schedule, events and medication reminders in one calm place.",
+  "Share, remember & leave a legacy": "Write words that wait for the right day — for you, or for the people you love.",
+};
+
+const VISIBLE_SECTIONS: GuideSection[] = ALL_GUIDE_SECTIONS.map((section) => ({
+  ...section,
+  intro: V1_INTROS[section.title] ?? section.intro,
+  items: section.items.filter((item) => {
+    const key = ITEM_FEATURE[item.title];
+    return key ? isEnabled(key) : true;
+  }),
+})).filter((section) => section.items.length > 0);
 
 function GuideCard({ item }: { item: GuideItem }) {
   const colors = useColors();
@@ -306,11 +341,11 @@ export default function InstructionsScreen() {
           <Text style={[styles.eyebrow, { color: colors.primary }]}>333 LIVES GUIDE</Text>
           <Text style={[styles.title, { color: colors.foreground }]}>Every part of your life, in one place.</Text>
           <Text style={[styles.intro, { color: colors.mutedForeground }]}>
-            A practical guide to the daily practice, life story tools, sharing spaces, and privacy controls that make up 333 Lives.
+            A practical guide to the daily practice, messages, Vault and privacy controls that make up 333 Lives.
           </Text>
         </View>
 
-        {GUIDE_SECTIONS.map((section) => (
+        {VISIBLE_SECTIONS.map((section) => (
           <View key={section.title} style={styles.section}>
             <Text style={[styles.sectionTitle, { color: colors.primary }]}>{section.title.toUpperCase()}</Text>
             <Text style={[styles.sectionIntro, { color: colors.mutedForeground }]}>{section.intro}</Text>
