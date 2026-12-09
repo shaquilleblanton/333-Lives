@@ -12,7 +12,7 @@
       "pnpm": "10.26.1",
       "node": "20.19.4",
       "distribution": "internal",
-      "ios": { "simulator": false, "image": "latest" },
+      "ios": { "simulator": false, "image": "sdk-54" },
       "android": { "buildType": "apk", "image": "latest" }
     },
     "production": {
@@ -20,7 +20,7 @@
       "pnpm": "10.26.1",
       "node": "20.19.4",
       "autoIncrement": true,
-      "ios": { "buildConfiguration": "Release", "image": "latest" },
+      "ios": { "buildConfiguration": "Release", "image": "sdk-54" },
       "android": { "buildType": "app-bundle", "image": "latest" },
       "env": {
         "SENTRY_DISABLE_AUTO_UPLOAD": "true",
@@ -36,8 +36,8 @@
       "ios": {
         "ascAppId": "6791305774",
         "appleTeamId": "262X7APXYK",
-        "ascApiKeyPath": "./.expo/credentials/AuthKey_X3G799GAW4.p8",
-        "ascApiKeyId": "X3G799GAW4",
+        "ascApiKeyPath": "./.expo/credentials/AuthKey_H533VNNHZG.p8",
+        "ascApiKeyId": "H533VNNHZG",
         "ascApiKeyIssuerId": "251fab82-cbdc-458f-94b3-0254f3558060"
       },
       "android": {
